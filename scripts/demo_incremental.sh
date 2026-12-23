@@ -1,18 +1,30 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+wait_run_timeout="${DEMO_WAIT_RUN_TIMEOUT:-600}"
+wait_dag_timeout="${DEMO_WAIT_DAG_TIMEOUT:-900}"
+for entry in "DEMO_WAIT_RUN_TIMEOUT=$wait_run_timeout" "DEMO_WAIT_DAG_TIMEOUT=$wait_dag_timeout"; do
+  name="${entry%%=*}"
+  value="${entry#*=}"
+  if [[ ! "$value" =~ ^[1-9][0-9]*$ ]]; then
+    echo "$name должен быть положительным целым числом секунд" >&2
+    exit 2
+  fi
+done
 work=$(mktemp -d)
 project="player-analytics-demo-$(basename "$work" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9')"
 compose=(docker compose --env-file /dev/null -p "$project" -f "$work/docker-compose.yml" -f "$work/ports.yml")
 cleanup() {
-  "${compose[@]}" down -v --timeout 15 >&2 || return
+  "${compose[@]}" down -v --timeout 15 >&2 || true
   for directory in airflow clickhouse dashboard dbt data; do
-    find "$work/$directory" -depth -delete
+    if [[ -e "$work/$directory" ]]; then
+      find "$work/$directory" -depth -delete || true
+    fi
   done
-  unlink "$work/docker-compose.yml"
-  unlink "$work/ports.yml"
-  rmdir "$work"
+  rm -f "$work/docker-compose.yml" "$work/ports.yml"
+  rmdir "$work" 2>/dev/null || true
 }
+trap cleanup EXIT
 unset DBT_RAW_DATABASE DBT_TARGET_SCHEMA
 cp docker-compose.yml "$work/"
 cp -R airflow clickhouse dashboard dbt data "$work/"
@@ -26,7 +38,6 @@ services:
     ports: !override ["127.0.0.1::8501"]
 YAML
 "${compose[@]}" config --quiet
-trap cleanup EXIT
 snapshot() {
   docker run --rm --network none --user "$(id -u):$(id -g)" -i \
     -v "$PWD/data:/source:ro" -v "$work/data:/snapshot" \
@@ -58,6 +69,19 @@ sql() {
 pg() {
   "${compose[@]}" exec -T postgres psql -U airflow -d airflow -AtX -v ON_ERROR_STOP=1 -c "$1"
 }
+diagnose() {
+  local step="$1" run_id="$2" state="$3" reason="$4" tasks
+  echo "Демо: шаг $step, run_id=${run_id:-<нет>}, последнее состояние=${state:-<нет>}: $reason" >&2
+  if [[ -n "$run_id" && "$run_id" =~ ^[A-Za-z0-9_.:+-]+$ ]]; then
+    tasks=$(pg "SELECT task_id || ' state=' || state || ' try=' || try_number FROM task_instance WHERE dag_id='analytics_daily' AND run_id='$run_id' AND state NOT IN ('success','skipped') ORDER BY CASE state WHEN 'failed' THEN 0 WHEN 'up_for_retry' THEN 1 ELSE 2 END, end_date NULLS LAST, task_id LIMIT 5" 2>/dev/null || true)
+    if [[ -n "$tasks" ]]; then
+      echo "Первые проблемные задачи:" >&2
+      sed 's/^/  /' <<<"$tasks" >&2
+    else
+      echo "Проблемных задач не найдено (возможно, задача ещё выполняется)." >&2
+    fi
+  fi
+}
 snapshot 2025-12-09
 "${compose[@]}" up --build -d
 printf 'snapshot\trun_id\tversion\tinserted actual/expected\tevents actual/expected\tcohort\tmart rows\tpublication\n'
@@ -71,25 +95,38 @@ for step in 0 1 2 3 4; do
     4) day=full; expected=213; events=10075; cohort=5:2:1; marts=1009 ;;
   esac
   if [[ $step == 0 ]]; then
-    for _ in {1..120}; do
-      run=$(pg "SELECT run_id FROM dag_run WHERE dag_id='analytics_daily' AND run_type='scheduled' ORDER BY id LIMIT 1")
+    run=
+    deadline=$((SECONDS + wait_run_timeout))
+    while (( SECONDS < deadline )); do
+      run=$(pg "SELECT run_id FROM dag_run WHERE dag_id='analytics_daily' AND run_type='scheduled' ORDER BY id LIMIT 1" 2>/dev/null || true)
       [[ -z "$run" ]] || break
       sleep 2
     done
-    [[ -n "$run" ]]
+    if [[ -z "$run" ]]; then
+      diagnose "$step" "" "not_found" "плановый запуск не появился за ${wait_run_timeout} с"
+      exit 1
+    fi
   else
     [[ $day == repeat ]] || snapshot "$day"
     run="manual__demo_$step"
     "${compose[@]}" exec -T airflow-scheduler airflow dags trigger analytics_daily --run-id "$run" >&2
   fi
   [[ $run =~ ^[A-Za-z0-9_.:+-]+$ ]]
-  for _ in {1..150}; do
-    state=$(pg "SELECT state FROM dag_run WHERE dag_id='analytics_daily' AND run_id='$run'")
-    [[ $state != failed ]] || { echo "Failed: $run" >&2; exit 1; }
+  state=
+  deadline=$((SECONDS + wait_dag_timeout))
+  while (( SECONDS < deadline )); do
+    state=$(pg "SELECT state FROM dag_run WHERE dag_id='analytics_daily' AND run_id='$run'" 2>/dev/null || true)
+    if [[ $state == failed ]]; then
+      diagnose "$step" "$run" "$state" "DAG завершился ошибкой"
+      exit 1
+    fi
     [[ $state != success ]] || break
     sleep 2
   done
-  [[ $state == success ]]
+  if [[ $state != success ]]; then
+    diagnose "$step" "$run" "${state:-unknown}" "тайм-аут ожидания завершения за ${wait_dag_timeout} с"
+    exit 1
+  fi
   read -r version added < <(sql "SELECT batch_version, inserted_rows FROM meta.load_log WHERE source='' AND run_id='$run' AND status IN ('raw_ready','checked')")
   read -r publication status < <(sql "SELECT publication_id,state FROM meta.mart_run_log WHERE run_id='$run' ORDER BY event_no DESC LIMIT 1")
   ready=$(sql "SELECT publication_id FROM meta.mart_status WHERE state='ready' AND is_readable=1")

@@ -25,3 +25,5 @@ RUN set -eux; \
     rm -f /tmp/constraints.txt /tmp/requirements-airflow.txt; \
     python -c "import airflow, importlib.metadata as m; assert airflow.__version__ == '${AIRFLOW_VERSION}', airflow.__version__; assert m.version('astronomer-cosmos') == '1.16.1'"; \
     pip check
+
+COPY --chown=airflow:root healthcheck.py /opt/airflow/healthcheck.py
