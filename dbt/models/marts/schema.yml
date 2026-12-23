@@ -1,0 +1,175 @@
+version: 2
+
+models:
+  - name: mart_payments_by_country
+    description: >
+      Месячные платежи по стране регистрации игрока. Депозиты и выводы
+      агрегируются раздельно по своей дате; количество и суммы в USD.
+    columns:
+      - name: month
+        description: Первое число месяца события.
+        tests:
+          - not_null
+      - name: country_code
+        description: Код страны из регистрации, включая UK без маппинга.
+      - name: deposit_count
+        description: Количество успешных депозитов.
+        tests:
+          - not_null
+      - name: deposit_sum_usd
+        description: Сумма успешных депозитов в USD, Decimal(38, 6).
+        tests:
+          - not_null
+      - name: withdrawal_count
+        description: Количество допустимых выводов.
+        tests:
+          - not_null
+      - name: withdrawal_sum_usd
+        description: Сумма допустимых выводов в USD, Decimal(38, 6).
+        tests:
+          - not_null
+
+  - name: mart_payments_by_provider
+    description: >
+      Месячные платежи по платёжному провайдеру. Unknown имеет ключ -1;
+      каждый вид операций считается по своей дате.
+    columns:
+      - name: month
+        description: Первое число месяца события.
+        tests:
+          - not_null
+      - name: payment_provider_key
+        description: Складской ключ провайдера из dim_payment_providers.
+        tests:
+          - not_null
+      - name: payment_provider_name
+        description: Название провайдера для отображения, включая Unknown.
+      - name: deposit_count
+        description: Количество успешных депозитов.
+        tests:
+          - not_null
+      - name: deposit_sum_usd
+        description: Сумма успешных депозитов в USD, Decimal(38, 6).
+        tests:
+          - not_null
+      - name: withdrawal_count
+        description: Количество допустимых выводов.
+        tests:
+          - not_null
+      - name: withdrawal_sum_usd
+        description: Сумма допустимых выводов в USD, Decimal(38, 6).
+        tests:
+          - not_null
+
+  - name: mart_bets_by_country
+    description: >
+      Месячная статистика допустимых положительных ставок по стране игрока:
+      количество, сумма, средняя и точная медиана в USD.
+    columns:
+      - name: month
+        description: Первое число месяца ставки.
+        tests:
+          - not_null
+      - name: country_code
+        description: Код страны из регистрации.
+      - name: bet_count
+        description: Количество положительных допустимых ставок.
+        tests:
+          - not_null
+      - name: bet_sum_usd
+        description: Сумма ставок в USD, Decimal(38, 6).
+        tests:
+          - not_null
+      - name: bet_avg_usd
+        description: Средняя ставка, сумма / количество, Decimal(38, 18).
+        tests:
+          - not_null
+      - name: bet_median_usd
+        description: Точная медиана ставок, Decimal(38, 7).
+        tests:
+          - not_null
+
+  - name: mart_bets_by_provider
+    description: >
+      Месячная статистика допустимых положительных ставок по игровому провайдеру
+      (через игру и dim_game_providers): количество, сумма, средняя и точная медиана.
+    columns:
+      - name: month
+        description: Первое число месяца ставки.
+        tests:
+          - not_null
+      - name: game_provider_id
+        description: Идентификатор игрового провайдера.
+      - name: game_provider_name
+        description: Название игрового провайдера для отображения.
+      - name: bet_count
+        description: Количество положительных допустимых ставок.
+        tests:
+          - not_null
+      - name: bet_sum_usd
+        description: Сумма ставок в USD, Decimal(38, 6).
+        tests:
+          - not_null
+      - name: bet_avg_usd
+        description: Средняя ставка, сумма / количество, Decimal(38, 18).
+        tests:
+          - not_null
+      - name: bet_median_usd
+        description: Точная медиана ставок, Decimal(38, 7).
+        tests:
+          - not_null
+
+  - name: mart_conversion_daily
+    description: >
+      Воронка по дню регистрации: уникальные допустимые регистрации, игроки
+      с первым успешным депозитом не раньше регистрации и депозиторы с допустимой
+      игровой ставкой в день первого депозита или позже.
+    columns:
+      - name: registration_date
+        description: День регистрации (D0).
+        tests:
+          - not_null
+          - unique
+      - name: registrations
+        description: Число допустимых зарегистрированных игроков когорты.
+        tests:
+          - not_null
+      - name: depositors
+        description: Число игроков с первым успешным депозитом не раньше регистрации.
+        tests:
+          - not_null
+      - name: depositors_with_bet
+        description: Число депозиторов с допустимой ставкой в день первого депозита или позже.
+        tests:
+          - not_null
+      - name: cr_reg_to_dep
+        description: Доля регистраций, перешедших в депозит; NULL при нулевом знаменателе.
+      - name: cr_dep_to_bet
+        description: Доля депозиторов со ставкой; NULL при нулевом числе депозиторов.
+
+  - name: mart_retention_daily
+    description: >
+      D7-удержание по когорте регистрации: активность ровно на registration_date + 7.
+      Незрелые когорты имеют retained_d7 и retention_d7 = NULL.
+    columns:
+      - name: registration_date
+        description: День регистрации (D0).
+        tests:
+          - not_null
+          - unique
+      - name: registrations
+        description: Размер допустимой когорты регистрации.
+        tests:
+          - not_null
+      - name: data_through
+        description: Включительная граница полноты данных; NULL, если граница не подтверждена.
+      - name: is_mature_d7
+        description: 1, если D7 когорты не позже data_through.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+      - name: retained_d7
+        description: Число игроков с активностью ровно в D7; NULL для незрелой когорты.
+      - name: retention_d7
+        description: Доля вернувшихся в D7; NULL для незрелой когорты.

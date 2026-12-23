@@ -1,0 +1,100 @@
+version: 2
+
+sources:
+  - name: raw
+    description: >
+      Актуальные версии строк, которые загрузчик публикует в raw.current_* только по
+      успешно подтверждённым пакетам raw_ready. История raw.<source> и CSV напрямую
+      в dbt-моделях не читаются.
+    schema: "{{ env_var('DBT_RAW_DATABASE', 'raw') }}"
+    tables:
+      - name: current_registrations
+        description: Актуальные регистрации игроков.
+        columns:
+          - name: player_id
+            description: Идентификатор игрока (исходная строка).
+          - name: registration_date
+            description: Дата регистрации (исходная строка, может быть пустой).
+          - name: registration_type_name
+            description: Тип регистрации.
+          - name: country_code
+            description: Код страны регистрации.
+      - name: current_deposits
+        description: Актуальные депозиты игроков.
+        columns:
+          - name: id
+            description: Идентификатор депозита.
+          - name: player_id
+            description: Идентификатор игрока.
+          - name: deposit_date
+            description: Дата депозита.
+          - name: payment_provider_id
+            description: Идентификатор платёжного провайдера (может быть пустым).
+          - name: amount_cur
+            description: Сумма депозита в валюте операции.
+          - name: currency_code
+            description: Код валюты депозита.
+      - name: current_withdrawals
+        description: Актуальные выводы игроков.
+        columns:
+          - name: id
+            description: Идентификатор вывода.
+          - name: player_id
+            description: Идентификатор игрока.
+          - name: withdrawal_date
+            description: Дата вывода.
+          - name: payment_provider_id
+            description: Идентификатор платёжного провайдера (может быть пустым).
+          - name: amount_cur
+            description: Сумма вывода в валюте операции.
+          - name: currency_code
+            description: Код валюты вывода.
+      - name: current_bets
+        description: Актуальные ставки игроков.
+        columns:
+          - name: id
+            description: Идентификатор ставки.
+          - name: player_id
+            description: Идентификатор игрока.
+          - name: game_date
+            description: Дата ставки.
+          - name: bet_amount_cur
+            description: Сумма ставки в валюте ставки.
+          - name: win_amount_cur
+            description: Сумма выигрыша в валюте ставки.
+          - name: currency
+            description: Код валюты ставки.
+          - name: game_id
+            description: Идентификатор игры.
+      - name: current_currency_rates
+        description: Актуальные варианты курсов валют, включая оба значения конфликтных пар.
+        columns:
+          - name: currency_date
+            description: Дата курса.
+          - name: currency
+            description: Код валюты.
+          - name: cur_to_usd_rate
+            description: Курс валюты к USD (исходная строка).
+      - name: current_games
+        description: Актуальный справочник игр.
+        columns:
+          - name: game_id
+            description: Идентификатор игры.
+          - name: game_name
+            description: Название игры.
+          - name: provider_id
+            description: Идентификатор игрового провайдера.
+      - name: current_games_providers
+        description: Актуальный справочник игровых провайдеров.
+        columns:
+          - name: provider_id
+            description: Идентификатор провайдера.
+          - name: provider_name
+            description: Название провайдера.
+      - name: current_payment_providers
+        description: Актуальный справочник платёжных провайдеров.
+        columns:
+          - name: provider_id
+            description: Идентификатор провайдера.
+          - name: provider_name
+            description: Название провайдера.

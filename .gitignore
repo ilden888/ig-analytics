@@ -1,0 +1,57 @@
+# Локальные секреты и файлы окружения
+.env
+.env.*
+!.env.example
+**/secrets/
+secrets.toml
+.streamlit/secrets.toml
+*.pem
+*.key
+
+# Виртуальные окружения
+.venv/
+venv/
+env/
+ENV/
+.virtualenv/
+
+# Системные файлы macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# Кеши Python и инструментов
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipython/
+.coverage
+htmlcov/
+
+# Логи Airflow и dbt, артефакты dbt
+**/logs/
+*.log
+target/
+dbt_packages/
+airflow.cfg
+airflow-webserver.pid
+
+# Временные данные и локальные тома
+tmp/
+temp/
+*.tmp
+local_data/
+local_volumes/
+volumes/
+pgdata/
+postgres_data/
+clickhouse_data/
+data/tmp/
+data/demo/

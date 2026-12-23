@@ -1,0 +1,2 @@
+astronomer-cosmos==1.16.1
+clickhouse-connect==1.14.0

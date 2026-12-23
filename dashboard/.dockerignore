@@ -1,0 +1,8 @@
+*
+!requirements.txt
+!Dockerfile
+!app.py
+!igaming_dashboard/
+!igaming_dashboard/*.py
+!.streamlit/
+!.streamlit/config.toml

@@ -1,0 +1,23 @@
+name: "igaming_analytics"
+version: "1.0.0"
+config-version: 2
+
+profile: "igaming"
+
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+
+require-dbt-version: [">=1.12.0", "<2.0.0"]
+
+models:
+  igaming_analytics:
+    staging:
+      +materialized: view
+    core:
+      +materialized: table
+      +engine: MergeTree()
+    marts:
+      +materialized: table
+      +engine: MergeTree()
+      +schema: mart

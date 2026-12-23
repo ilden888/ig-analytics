@@ -1,0 +1,228 @@
+name: igaming-analytics
+
+x-dashboard-common: &dashboard-common
+  image: igaming-analytics/dashboard:1.0.0
+  build:
+    context: ./dashboard
+    dockerfile: Dockerfile
+
+x-airflow-common: &airflow-common
+  image: igaming-analytics/airflow:3.4.1-cosmos-1.16.1
+  build:
+    context: ./airflow
+    dockerfile: Dockerfile
+    args:
+      AIRFLOW_VERSION: "3.4.1"
+      PYTHON_MAJOR_MINOR: "3.12"
+  environment: &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__CORE__PARALLELISM: "8"
+    AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: "4"
+    AIRFLOW__CORE__MAX_ACTIVE_RUNS_PER_DAG: "2"
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:-aWdhbWluZy1sb2NhbC1mZXJuZXQta2V5LTAwMDAwMSE=}
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg://airflow:${POSTGRES_PASSWORD:-airflow_local}@postgres:5432/airflow
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:-local-dev-jwt-secret-change-me}
+    AIRFLOW__API_AUTH__JWT_ISSUER: ${AIRFLOW_JWT_ISSUER:-airflow}
+    AIRFLOW__API__SECRET_KEY: ${AIRFLOW_API_SECRET_KEY:-local-dev-api-secret-change-me}
+    AIRFLOW__API__BASE_URL: http://localhost:8080
+    AIRFLOW__API__WORKERS: "1"
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    PYTHONDONTWRITEBYTECODE: "1"
+    CLICKHOUSE_HOST: clickhouse
+    CLICKHOUSE_HTTP_PORT: "8123"
+    CLICKHOUSE_USER: ${CLICKHOUSE_USER:-airflow}
+    CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse_local}
+    DBT_PROFILES_DIR: /opt/airflow/dbt
+    DBT_TARGET_PATH: /tmp/igaming-dbt/target
+    DBT_LOG_PATH: /tmp/igaming-dbt/logs
+    DBT_RAW_DATABASE: ${DBT_RAW_DATABASE:-raw}
+    DBT_TARGET_SCHEMA: ${DBT_TARGET_SCHEMA:-core}
+  volumes:
+    - airflow_logs:/opt/airflow/logs
+  user: "${AIRFLOW_UID:-50000}:0"
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:17.12-bookworm
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-airflow_local}
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow -d airflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.8.72.6
+    environment:
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-airflow}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse_local}
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - ./clickhouse/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:8123:8123"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          clickhouse-client --host 127.0.0.1 --user "$$CLICKHOUSE_USER" --password "$$CLICKHOUSE_PASSWORD"
+          --query "SELECT count() FROM system.databases WHERE name IN ('raw','core','mart','meta')"
+          | grep -qx 4
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    restart: unless-stopped
+
+  clickhouse-dashboard-init:
+    <<: *dashboard-common
+    environment:
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_HTTP_PORT: "8123"
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-airflow}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse_local}
+      DASHBOARD_CLICKHOUSE_USER: ${DASHBOARD_CLICKHOUSE_USER:-dashboard_reader}
+      DASHBOARD_CLICKHOUSE_PASSWORD: ${DASHBOARD_CLICKHOUSE_PASSWORD:-dashboard_local}
+    volumes:
+      - ./clickhouse/bootstrap_dashboard.py:/bootstrap/bootstrap_dashboard.py:ro
+      - ./airflow/dags/igaming_mart/publication.py:/bootstrap/publication.py:ro
+    command: ["python", "/bootstrap/bootstrap_dashboard.py"]
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+    restart: "no"
+
+  dashboard:
+    <<: *dashboard-common
+    environment:
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_HTTP_PORT: "8123"
+      DASHBOARD_CLICKHOUSE_USER: ${DASHBOARD_CLICKHOUSE_USER:-dashboard_reader}
+      DASHBOARD_CLICKHOUSE_PASSWORD: ${DASHBOARD_CLICKHOUSE_PASSWORD:-dashboard_local}
+      DASHBOARD_CLICKHOUSE_CONNECT_TIMEOUT: "2"
+      DASHBOARD_CLICKHOUSE_QUERY_TIMEOUT: "5"
+      STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
+    ports:
+      - "127.0.0.1:8501:8501"
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+      clickhouse-dashboard-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=2)"
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+  airflow-init:
+    <<: *airflow-common
+    command: ["version"]
+    environment:
+      <<: *airflow-common-env
+      _AIRFLOW_DB_MIGRATE: "true"
+      _AIRFLOW_WWW_USER_CREATE: "true"
+      _AIRFLOW_WWW_USER_USERNAME: ${_AIRFLOW_WWW_USER_USERNAME:-airflow}
+      _AIRFLOW_WWW_USER_PASSWORD: ${_AIRFLOW_WWW_USER_PASSWORD:-airflow}
+      _AIRFLOW_WWW_USER_EMAIL: ${_AIRFLOW_WWW_USER_EMAIL:-airflow@example.local}
+      _AIRFLOW_WWW_USER_FIRSTNAME: ${_AIRFLOW_WWW_USER_FIRSTNAME:-Airflow}
+      _AIRFLOW_WWW_USER_LASTNAME: ${_AIRFLOW_WWW_USER_LASTNAME:-Admin}
+      _AIRFLOW_WWW_USER_ROLE: Admin
+      _PIP_ADDITIONAL_REQUIREMENTS: ""
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  airflow-apiserver:
+    <<: *airflow-common
+    command: ["api-server"]
+    volumes:
+      - airflow_logs:/opt/airflow/logs
+      - ./airflow/dags:/opt/airflow/dags:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          curl -fsS http://localhost:8080/api/v2/monitor/health
+          | python -c "import json,sys; d=json.load(sys.stdin); assert d['metadatabase']['status'] == 'healthy'"
+      interval: 10s
+      timeout: 10s
+      retries: 15
+      start_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: ["scheduler"]
+    volumes:
+      - airflow_logs:/opt/airflow/logs
+      - ./airflow/dags:/opt/airflow/dags:ro
+      - ./dbt:/opt/airflow/dbt:ro
+      - ./data:/opt/airflow/data:ro
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type SchedulerJob --hostname "$${HOSTNAME}"']
+      interval: 15s
+      timeout: 10s
+      retries: 15
+      start_period: 40s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+      airflow-apiserver:
+        condition: service_healthy
+
+  airflow-dag-processor:
+    <<: *airflow-common
+    command: ["dag-processor"]
+    volumes:
+      - airflow_logs:/opt/airflow/logs
+      - ./airflow/dags:/opt/airflow/dags:ro
+      - ./dbt:/opt/airflow/dbt:ro
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"']
+      interval: 15s
+      timeout: 10s
+      retries: 15
+      start_period: 40s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+
+volumes:
+  postgres_data:
+  clickhouse_data:
+  airflow_logs:

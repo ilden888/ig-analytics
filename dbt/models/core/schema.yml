@@ -1,0 +1,382 @@
+version: 2
+
+models:
+  - name: dim_players
+    description: >
+      Измерение игроков: одна запись на player_id из stg_registrations.
+      Игроки без даты регистрации сохраняются с is_cohort_eligible = 0.
+    columns:
+      - name: player_id
+        description: Идентификатор игрока.
+        tests:
+          - not_null
+          - unique
+      - name: registration_date
+        description: Дата регистрации; NULL, если дата отсутствует или некорректна.
+      - name: registration_type_name
+        description: Тип регистрации.
+      - name: country_code
+        description: Код страны регистрации без маппинга.
+      - name: is_cohort_eligible
+        description: Признак допуска игрока в когорты по дате регистрации.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+      - name: cohort_exclusion_reason
+        description: Причина исключения из когорт.
+
+  - name: dim_game_providers
+    description: Измерение игровых провайдеров, одна запись на provider_id.
+    columns:
+      - name: provider_id
+        description: Идентификатор игрового провайдера.
+        tests:
+          - not_null
+          - unique
+      - name: provider_name
+        description: Название игрового провайдера.
+        tests:
+          - not_null
+
+  - name: dim_games
+    description: Измерение игр со ссылкой на игрового провайдера.
+    columns:
+      - name: game_id
+        description: Идентификатор игры.
+        tests:
+          - not_null
+          - unique
+      - name: game_name
+        description: Название игры.
+        tests:
+          - not_null
+      - name: provider_id
+        description: Идентификатор игрового провайдера.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_game_providers')
+                field: provider_id
+
+  - name: dim_payment_providers
+    description: >
+      Измерение платёжных провайдеров: десять исходных строк и техническая
+      запись Unknown с ключом -1. Исходный ID хранится отдельно и равен NULL у Unknown.
+    columns:
+      - name: payment_provider_key
+        description: Складской ключ Int64; положительные исходные ID и -1 для Unknown.
+        tests:
+          - not_null
+          - unique
+      - name: payment_provider_id
+        description: Исходный nullable ID платёжного провайдера; NULL у Unknown.
+      - name: provider_name
+        description: Название провайдера или Unknown.
+        tests:
+          - not_null
+      - name: is_unknown
+        description: 1 только для технической записи Unknown.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+
+  - name: dim_currency_rates
+    description: >
+      Измерение курсов: одна запись на пару (currency_date, currency_code)
+      из stg_fx_rates_daily с курсом, статусом, датой источника и возрастом.
+    columns:
+      - name: currency_date
+        description: Дата календаря.
+        tests:
+          - not_null
+      - name: currency_code
+        description: Код валюты в верхнем регистре.
+        tests:
+          - not_null
+      - name: rate_to_usd
+        description: Применяемый курс к USD; NULL только для unresolved.
+      - name: source_rate_date
+        description: Дата использованного исходного курса.
+      - name: rate_age_days
+        description: Возраст исходного курса в календарных днях, 0-3.
+      - name: is_fallback
+        description: 1 при использовании курса предыдущего дня.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+      - name: status
+        description: Статус курса.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [usd, exact, fallback_missing, fallback_conflict, unresolved]
+
+  - name: fct_deposits
+    description: >
+      Факт депозитов: одна актуальная запись на исходный ID, включая исключённые
+      строки. Инкрементальная замена по unique_key = id (стратегия legacy).
+    columns:
+      - name: id
+        description: Идентификатор депозита.
+        tests:
+          - not_null
+          - unique
+      - name: player_id
+        description: Идентификатор игрока.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_players')
+                field: player_id
+      - name: event_date
+        description: Дата депозита.
+        tests:
+          - not_null
+      - name: payment_provider_id
+        description: Исходный nullable ID платёжного провайдера.
+      - name: payment_provider_key
+        description: Складской ключ платёжного провайдера; -1 для Unknown.
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_payment_providers')
+                field: payment_provider_key
+              config:
+                where: "payment_provider_key is not null"
+      - name: is_payment_provider_unknown
+        description: 1, если платёжный провайдер отсутствует в источнике.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+      - name: currency_code
+        description: Исходная валюта депозита.
+        tests:
+          - not_null
+      - name: amount_cur
+        description: Исходная сумма депозита, Decimal(18, 2), со знаком.
+        tests:
+          - not_null
+      - name: rate_to_usd
+        description: Применённый курс к USD.
+      - name: source_rate_date
+        description: Дата использованного исходного курса.
+      - name: rate_status
+        description: Статус курса из календаря.
+      - name: rate_age_days
+        description: Возраст применённого курса.
+      - name: amount_usd
+        description: Сумма в USD, Decimal(38, 6), без округления до центов.
+      - name: is_successful_deposit
+        description: 1 только для положительного допустимого депозита.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+      - name: deposit_exclusion_reason
+        description: Причина исключения депозита из метрик.
+      - name: batch_version
+        description: Версия пакета RAW, из которого получена операция.
+      - name: batch_id
+        description: Идентификатор пакета RAW операции.
+      - name: row_hash
+        description: Хеш исходной строки операции.
+
+  - name: fct_withdrawals
+    description: >
+      Факт выводов: одна актуальная запись на исходный ID, включая Unknown-провайдеров.
+      Инкрементальная замена по unique_key = id (стратегия legacy).
+    columns:
+      - name: id
+        description: Идентификатор вывода.
+        tests:
+          - not_null
+          - unique
+      - name: player_id
+        description: Идентификатор игрока.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_players')
+                field: player_id
+      - name: event_date
+        description: Дата вывода.
+        tests:
+          - not_null
+      - name: payment_provider_id
+        description: Исходный nullable ID платёжного провайдера.
+      - name: payment_provider_key
+        description: Складской ключ платёжного провайдера; -1 для Unknown.
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_payment_providers')
+                field: payment_provider_key
+              config:
+                where: "payment_provider_key is not null"
+      - name: is_payment_provider_unknown
+        description: 1, если платёжный провайдер отсутствует в источнике.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+      - name: currency_code
+        description: Исходная валюта вывода.
+        tests:
+          - not_null
+      - name: amount_cur
+        description: Исходная сумма вывода, Decimal(18, 2), со знаком.
+        tests:
+          - not_null
+      - name: rate_to_usd
+        description: Применённый курс к USD.
+      - name: source_rate_date
+        description: Дата использованного исходного курса.
+      - name: rate_status
+        description: Статус курса из календаря.
+      - name: rate_age_days
+        description: Возраст применённого курса.
+      - name: amount_usd
+        description: Сумма в USD, Decimal(38, 6), без округления до центов.
+      - name: is_valid_withdrawal
+        description: 1 для допустимого вывода; Unknown-провайдер не исключает вывод.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+      - name: withdrawal_exclusion_reason
+        description: Причина исключения вывода из метрик.
+      - name: batch_version
+        description: Версия пакета RAW, из которого получена операция.
+      - name: batch_id
+        description: Идентификатор пакета RAW операции.
+      - name: row_hash
+        description: Хеш исходной строки операции.
+
+  - name: fct_bets
+    description: >
+      Факт ставок: одна актуальная запись на исходный ID, включая нулевые ставки.
+      Инкрементальная замена по unique_key = id (стратегия legacy).
+    columns:
+      - name: id
+        description: Идентификатор ставки.
+        tests:
+          - not_null
+          - unique
+      - name: player_id
+        description: Идентификатор игрока.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_players')
+                field: player_id
+      - name: event_date
+        description: Дата ставки.
+        tests:
+          - not_null
+      - name: game_id
+        description: Идентификатор игры.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_games')
+                field: game_id
+      - name: currency_code
+        description: Исходная валюта ставки.
+        tests:
+          - not_null
+      - name: bet_amount_cur
+        description: Сумма ставки в исходной валюте, Decimal(18, 2).
+        tests:
+          - not_null
+      - name: win_amount_cur
+        description: Сумма выигрыша в исходной валюте, Decimal(18, 2).
+        tests:
+          - not_null
+      - name: rate_to_usd
+        description: Применённый курс к USD.
+      - name: source_rate_date
+        description: Дата использованного исходного курса.
+      - name: rate_status
+        description: Статус курса из календаря.
+      - name: rate_age_days
+        description: Возраст применённого курса.
+      - name: bet_amount_usd
+        description: Сумма ставки в USD, Decimal(38, 6).
+      - name: win_amount_usd
+        description: Сумма выигрыша в USD, Decimal(38, 6); ноль допустим.
+      - name: is_game_activity
+        description: 1 для допустимого игрового события, включая нулевую ставку.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+      - name: game_activity_exclusion_reason
+        description: Причина исключения из игровой активности.
+      - name: is_bet_metric_eligible
+        description: 1 только для положительной допустимой ставки.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+      - name: bet_metric_exclusion_reason
+        description: Причина исключения из средней и медианы; zero_bet для нулевой ставки.
+      - name: win_amount_validation_reason
+        description: Причина некорректности суммы выигрыша; ноль не является ошибкой.
+      - name: batch_version
+        description: Версия пакета RAW, из которого получена операция.
+      - name: batch_id
+        description: Идентификатор пакета RAW операции.
+      - name: row_hash
+        description: Хеш исходной строки операции.
+
+  - name: fct_player_activity
+    description: >
+      Дневная активность игроков: одна строка на (player_id, activity_date).
+      Собирается из успешных депозитов, допустимых выводов и всех допустимых
+      игровых событий, включая нулевые ставки.
+    columns:
+      - name: player_id
+        description: Идентификатор игрока.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_players')
+                field: player_id
+      - name: activity_date
+        description: Дата активности.
+        tests:
+          - not_null
+      - name: deposit_events
+        description: Число успешных депозитов игрока за день.
+      - name: withdrawal_events
+        description: Число допустимых выводов игрока за день.
+      - name: bet_events
+        description: Число допустимых игровых событий (включая нулевые ставки) за день.
+      - name: has_deposit
+        description: Признак наличия успешного депозита в этот день.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+      - name: has_withdrawal
+        description: Признак наличия допустимого вывода в этот день.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+      - name: has_bet
+        description: Признак наличия игрового события в этот день.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]

@@ -1,0 +1,345 @@
+version: 2
+
+models:
+  - name: stg_registrations
+    description: >
+      Типизированные регистрации из raw.current_registrations без потери строк.
+      Игрок с пустой или некорректной датой сохраняется, но не входит в когорты.
+    columns:
+      - name: player_id
+        description: Идентификатор игрока, UInt32; NULL при пустом или некорректном значении.
+        tests:
+          - not_null
+          - unique
+      - name: registration_date
+        description: Дата регистрации; NULL, если исходная дата пустая или некорректная.
+      - name: registration_type_name
+        description: Тип регистрации без краевых пробелов.
+        tests:
+          - not_null
+      - name: country_code
+        description: Страна регистрации в верхнем регистре, без маппинга (UK сохраняется как UK).
+        tests:
+          - not_null
+      - name: is_cohort_eligible
+        description: 1, если запись можно включать в когорты по дате регистрации.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+      - name: cohort_exclusion_reason
+        description: Причина исключения из когорт; NULL для допустимой регистрации.
+      - name: batch_version
+        description: Версия успешного пакета RAW.
+      - name: batch_id
+        description: Идентификатор успешного пакета RAW.
+      - name: row_hash
+        description: Хеш исходной строки из RAW.
+      - name: loaded_at
+        description: Время загрузки строки в RAW (UTC).
+
+  - name: stg_deposits
+    description: >
+      Типизированные депозиты из raw.current_deposits. Неположительный депозит
+      сохраняется для диагностики, но не является успешным депозитом или активностью.
+    columns:
+      - name: id
+        description: Идентификатор депозита, UInt32.
+        tests:
+          - not_null
+          - unique
+      - name: player_id
+        description: Идентификатор игрока, UInt32.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_registrations')
+                field: player_id
+      - name: deposit_date
+        description: Дата депозита.
+        tests:
+          - not_null
+      - name: payment_provider_id
+        description: Идентификатор платёжного провайдера; NULL для отсутствующего провайдера (Unknown).
+        tests:
+          - relationships:
+              arguments:
+                to: ref('stg_payment_providers')
+                field: provider_id
+              config:
+                where: "payment_provider_id is not null"
+      - name: is_payment_provider_unknown
+        description: 1, если платёжный провайдер отсутствует в источнике.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+      - name: amount_cur
+        description: Знаковая сумма депозита в валюте операции, Decimal(18, 2).
+        tests:
+          - not_null
+      - name: currency_code
+        description: Код валюты депозита в верхнем регистре.
+        tests:
+          - not_null
+      - name: is_successful_deposit
+        description: 1 только для допустимого положительного депозита.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+      - name: deposit_exclusion_reason
+        description: Причина исключения депозита из успешных операций; NULL для успешного депозита.
+
+  - name: stg_withdrawals
+    description: >
+      Типизированные выводы из raw.current_withdrawals. Отсутствующий провайдер
+      не исключает операцию: сохраняются NULL в ID и признак Unknown.
+    columns:
+      - name: id
+        description: Идентификатор вывода, UInt32.
+        tests:
+          - not_null
+          - unique
+      - name: player_id
+        description: Идентификатор игрока, UInt32.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_registrations')
+                field: player_id
+      - name: withdrawal_date
+        description: Дата вывода.
+        tests:
+          - not_null
+      - name: payment_provider_id
+        description: Идентификатор платёжного провайдера; NULL для отсутствующего провайдера (Unknown).
+        tests:
+          - relationships:
+              arguments:
+                to: ref('stg_payment_providers')
+                field: provider_id
+              config:
+                where: "payment_provider_id is not null"
+      - name: is_payment_provider_unknown
+        description: 1, если платёжный провайдер отсутствует в источнике.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+      - name: amount_cur
+        description: Знаковая сумма вывода в валюте операции, Decimal(18, 2).
+        tests:
+          - not_null
+      - name: currency_code
+        description: Код валюты вывода в верхнем регистре.
+        tests:
+          - not_null
+      - name: is_valid_withdrawal
+        description: 1 для допустимого вывода; отсутствие провайдера не делает вывод недопустимым.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+      - name: withdrawal_exclusion_reason
+        description: Причина исключения вывода из платёжных метрик; NULL для допустимого вывода.
+
+  - name: stg_bets
+    description: >
+      Типизированные ставки из raw.current_bets. Нулевая ставка остаётся игровым
+      событием, но исключается из средней и медианы.
+    columns:
+      - name: id
+        description: Идентификатор ставки, UInt32.
+        tests:
+          - not_null
+          - unique
+      - name: player_id
+        description: Идентификатор игрока, UInt32.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_registrations')
+                field: player_id
+      - name: game_date
+        description: Дата ставки.
+        tests:
+          - not_null
+      - name: game_id
+        description: Идентификатор игры, UInt32.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_games')
+                field: game_id
+      - name: bet_amount_cur
+        description: Знаковая сумма ставки в валюте ставки, Decimal(18, 2).
+        tests:
+          - not_null
+      - name: win_amount_cur
+        description: Знаковая сумма выигрыша, Decimal(18, 2); ноль допустим.
+        tests:
+          - not_null
+      - name: currency_code
+        description: Код валюты ставки в верхнем регистре.
+        tests:
+          - not_null
+      - name: is_game_activity
+        description: 1 для игрового события (включая нулевую ставку), учитываемого в воронке и D7.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+      - name: game_activity_exclusion_reason
+        description: Причина исключения из игровой активности; NULL для допустимого события.
+      - name: is_bet_metric_eligible
+        description: 1 только для положительной допустимой ставки для средней и медианы.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+      - name: bet_metric_exclusion_reason
+        description: Причина исключения из метрик суммы ставки; для нулевой ставки равно zero_bet.
+      - name: win_amount_validation_reason
+        description: Причина некорректности суммы выигрыша; ноль не является причиной.
+
+  - name: stg_currency_rates
+    description: >
+      Все исходные варианты курсов из raw.current_currency_rates с типизацией и
+      признаком допустимости. Конфликтующие варианты не удаляются.
+    columns:
+      - name: currency_date
+        description: Дата курса; NULL при пустой или некорректной исходной дате.
+      - name: currency_code
+        description: Код валюты в верхнем регистре.
+      - name: cur_to_usd_rate
+        description: Курс к USD, Decimal(18, 4); NULL при пустом, некорректном или переполняющем значении.
+      - name: is_valid_currency_rate
+        description: 1, если дата, валюта и положительный курс корректны.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+      - name: rate_exclusion_reason
+        description: Причина, по которой исходное значение курса не используется в календаре.
+
+  - name: stg_games
+    description: Типизированный справочник игр.
+    columns:
+      - name: game_id
+        description: Идентификатор игры, UInt32.
+        tests:
+          - not_null
+          - unique
+      - name: game_name
+        description: Название игры без краевых пробелов.
+        tests:
+          - not_null
+      - name: provider_id
+        description: Идентификатор игрового провайдера, UInt32.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_games_providers')
+                field: provider_id
+
+  - name: stg_games_providers
+    description: Типизированный справочник игровых провайдеров.
+    columns:
+      - name: provider_id
+        description: Идентификатор игрового провайдера, UInt32.
+        tests:
+          - not_null
+          - unique
+      - name: provider_name
+        description: Название игрового провайдера.
+        tests:
+          - not_null
+
+  - name: stg_payment_providers
+    description: Типизированный справочник платёжных провайдеров.
+    columns:
+      - name: provider_id
+        description: Идентификатор платёжного провайдера, UInt32.
+        tests:
+          - not_null
+          - unique
+      - name: provider_name
+        description: Название платёжного провайдера.
+        tests:
+          - not_null
+
+  - name: stg_fx_rates_daily
+    description: >
+      Плотный календарь курсов валют по датам и валютам. Для USD курс всегда 1.0000;
+      для остальных валют используется точный однозначный курс либо последний
+      однозначный исходный курс за предыдущие 1-3 календарных дня.
+    columns:
+      - name: currency_date
+        description: Дата календаря.
+        tests:
+          - not_null
+      - name: currency_code
+        description: Код валюты в верхнем регистре.
+        tests:
+          - not_null
+      - name: rate_to_usd
+        description: Применяемый курс к USD; NULL только при статусе unresolved.
+      - name: source_rate_date
+        description: >
+          Дата использованного исходного курса. Для USD равна дате календаря
+          (фиксированная семантика курса 1.0000, а не строка источника).
+      - name: rate_age_days
+        description: Возраст использованного исходного курса в календарных днях, 0-3.
+      - name: is_fallback
+        description: 1 при использовании курса предыдущего дня.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+      - name: status
+        description: Статус получения курса.
+        tests:
+          - accepted_values:
+              arguments:
+                values: [usd, exact, fallback_missing, fallback_conflict, unresolved]
+      - name: source_rows
+        description: Число исходных строк курса на эту дату и валюту.
+      - name: valid_positive_values
+        description: Число различных корректных положительных значений курса на эту дату и валюту.
+
+  - name: stg_quality_issues
+    description: >
+      Единое диагностическое представление ожидаемых аномалий и ошибок преобразования.
+      Одна строка на источник, ключ и причину.
+    columns:
+      - name: source
+        description: Имя источника данных.
+        tests:
+          - not_null
+      - name: row_key
+        description: Бизнес-ключ строки или ключ пары курсов.
+        tests:
+          - not_null
+      - name: reason_code
+        description: Код причины.
+        tests:
+          - not_null
+      - name: severity
+        description: Уровень диагностики.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [warning, error]
+      - name: action
+        description: Рекомендуемое действие для потребителя.
+        tests:
+          - not_null
+      - name: detail
+        description: Дополнительные сведения о значении или вариантах курса.
