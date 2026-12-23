@@ -1,18 +1,60 @@
-# Аналитический стенд
+# Аналитика игроков
+
+Стенд показывает депозиты, выводы, ставки, воронку регистрации и удержание на седьмой день. Все восемь исходных файлов включены.
+
+[Скачать ZIP](https://github.com/ilden888/ig-analytics/archive/refs/heads/main.zip) · [Открыть проект на GitHub](https://github.com/ilden888/ig-analytics) · [Посмотреть дашборд без установки](#просмотр-без-docker)
+
+| Что открыть после запуска | Адрес на вашем компьютере | Вход |
+|---|---|---|
+| Дашборд | [localhost:8501](http://localhost:8501) | Без пароля |
+| Airflow, по желанию | [localhost:8080](http://localhost:8080) | Логин `airflow` · пароль `airflow` |
 
 ## Быстрый запуск
 
-Из корня проекта выполните:
+1. **Установите и откройте [Docker Desktop](https://www.docker.com/products/docker-desktop/).** Дождитесь сообщения Engine running. Если Docker с Compose уже работает, переходите к следующему шагу. Для первой сборки нужен интернет; отдельно устанавливать Python, Airflow, ClickHouse или dbt не требуется.
+
+2. **Скачайте [ZIP](https://github.com/ilden888/ig-analytics/archive/refs/heads/main.zip)** или выберите **Code → Download ZIP** на [GitHub](https://github.com/ilden888/ig-analytics). Если репозиторий закрыт, сначала войдите в аккаунт, которому предоставили доступ, и примите приглашение; при ошибке 404 проверьте аккаунт и доступ. Полностью распакуйте архив. Файл `.env` создавать не нужно.
+
+3. Откройте папку, где лежит `docker-compose.yml` (как правило, она называется `ig-analytics-main`), откройте терминал по инструкции ниже и выполните одну команду.
+
+   ```bash
+   docker compose up --build -d
+   ```
+
+Дождитесь завершения команды. Первая сборка требует интернета и может занять несколько минут. **Первоначальная загрузка данных, выполнение dbt, проверки качества и публикация витрин происходят автоматически:** ждать полуночи, вручную запускать DAG или dbt не нужно. Откройте [дашборд](http://localhost:8501) после завершения команды. Для просмотра дашборда входить в Airflow не требуется. Если видите «Готовим первую загрузку», оставьте вкладку открытой — показатели появятся автоматически. На исходных данных в карточке D7 должно быть 18,15 % — 181 игрок из 997.
+
+<details>
+<summary><b>Как открыть терминал в папке проекта</b></summary>
+
+- **Windows.** Откройте распакованную папку в Проводнике, введите `powershell` в адресной строке и нажмите Enter.
+- **macOS.** Через Spotlight откройте «Терминал». Напечатайте `cd`, поставьте пробел, перетащите папку проекта из Finder в терминал и нажмите Enter.
+- **Linux.** Откройте терминал в папке проекта. Подойдёт установленный Docker Engine с Compose.
+
+</details>
+
+<details>
+<summary><b>Как проверить обработку в Airflow</b></summary>
+
+Первый запуск происходит автоматически. Откройте [Airflow](http://localhost:8080), введите `airflow` в оба поля и нажмите **Sign In**. Эти данные предназначены для первой локальной установки со стандартными настройками.
+
+Откройте **Dag-и / Dags → analytics_daily** и выберите последний запуск. Статус `success` означает, что обработка завершена. При первом запуске `confirm_reuse` и `record_failure` обычно отмечены `skipped`: новый расчёт уже выполнен успешно, поэтому обе задачи пропущены. Нажмите на задачу и откройте **Логи / Logs**, чтобы посмотреть детали.
+
+</details>
+
+<details>
+<summary><b>Как скачать через Git вместо ZIP</b></summary>
+
+Если Git установлен и у вас есть доступ к репозиторию, откройте терминал в папке для скачивания и выполните команды. Достаточно одного способа скачивания; для запуска из ZIP содержимое `.git` не требуется.
 
 ```bash
+git clone https://github.com/ilden888/ig-analytics.git
+cd ig-analytics
 docker compose up --build -d
 ```
 
-- **Дашборд:** [http://localhost:8501](http://localhost:8501) — открывается сразу после готовности контейнера `dashboard`, даже если первая публикация ещё идёт.
-- **Airflow:** [http://localhost:8080](http://localhost:8080) — запуски `igaming_daily` и логи задач.
-- **Состояние сервисов:** `docker compose ps -a` — у `postgres`, `clickhouse`, `airflow-apiserver`, `airflow-scheduler`, `airflow-dag-processor` и `dashboard` ожидается `healthy`, у одноразовых `airflow-init` и `clickhouse-dashboard-init` — код выхода `0`.
+</details>
 
-Порядок ожидания при первом старте: сборка образов → готовность ClickHouse и PostgreSQL → `airflow-init` и `clickhouse-dashboard-init` → первый плановый запуск `igaming_daily` (загрузка RAW, модели и проверки dbt, публикация) → появление обзора. На проверенном локальном стенде при уже собранных образах страница и экран «Готовим первую загрузку» были доступны примерно через 20 секунд после запуска `up -d`, а первые проверенные показатели — примерно через минуту; с холодной сборкой и на другой машине время больше и не гарантируется. Пока идёт первый расчёт, дашборд сам показывает ожидание и переключается на обзор без перезагрузки после публикации. Сборка образов при первом запуске занимает несколько минут.
+**Остановка и повторный запуск.** Для остановки выполните `docker compose stop` в папке проекта. Чтобы вернуться к работе, откройте Docker и выполните `docker compose up -d` из той же папки. Данные сохранятся.
 
 ## Просмотр без Docker
 
@@ -21,17 +63,51 @@ docker compose up --build -d
 [Платежи](docs/images/02_payments.png) · [Ставки](docs/images/03_bets.png) ·
 [Воронка](docs/images/04_funnel.png) · [Удержание D7](docs/images/05_retention_d7.png)
 
+## Как понять, что всё работает
+
+Выполните в папке проекта:
+
+```bash
+docker compose ps -a
+```
+
+Шесть постоянных сервисов после старта переходят в `healthy`: `postgres`, `clickhouse`, `airflow-apiserver`, `airflow-scheduler`, `airflow-dag-processor` и `dashboard`. Для двух одноразовых сервисов `airflow-init` и `clickhouse-dashboard-init` нормально состояние `Exited (0)`. Сервис `triggerer` в этой конфигурации не запускается: используется `LocalExecutor` без отложенных задач, поэтому его отсутствие в списке нормально, а в ответе `/api/v2/monitor/health` компонент `triggerer` может быть `unhealthy`.
+
+Первый плановый запуск `analytics_daily` scheduler создаёт автоматически. В Airflow откройте **Dag-и / Dags → analytics_daily** и выберите последний запуск. Статусы задач зависят от сценария:
+
+| Сценарий | Что выполняется | Что штатно пропускается | Итог |
+|---|---|---|---|
+| Первая загрузка пустого стенда | `begin_calculation`, модели и проверки dbt, `validate_and_publish` | `confirm_reuse`, `record_failure` | DAG `success`, публикация `ready` |
+| Те же файлы и параметры при пригодной готовой публикации | `confirm_reuse` | `begin_calculation`, группа `dbt`, `validate_and_publish`, `record_failure` | DAG `success`, событие `confirmed`, прежний `publication_id` |
+| Сбой обязательной проверки dbt после начала расчёта | Обработчик `record_failure` фиксирует ошибку и намеренно завершается с ошибкой | Успешной публикации нет | DAG `failed`, метрики скрыты |
+
+- `decide_publication` в [DAG](airflow/dags/analytics_daily.py) выбирает ровно одну ветвь: `begin_calculation` или `confirm_reuse`. Вторая ветвь остаётся `skipped` — это штатный пропуск, а не ошибка.
+- `record_failure` в [DAG](airflow/dags/analytics_daily.py) имеет правило `TriggerRule.ONE_FAILED`. При успешном расчёте оно не срабатывает, поэтому в первом запуске задача `skipped`. При сбое обработчик записывает `failed` через [модуль публикации](airflow/dags/analytics_mart/publication.py) и сам намеренно завершается ошибкой, чтобы DAG не выглядел успешным.
+- Повтор без новых CSV и изменённых параметров проходит через `confirm_reuse`: новые строки RAW не вставляются, dbt не запускается, событие `confirmed` подтверждает прежний `publication_id`, а `meta.mart_status` остаётся `ready`.
+- `skipped` означает, что задача не выполнялась по ветвлению или правилу запуска. `failed` — задача выполнялась и завершилась ошибкой. `upstream_failed` — задача не запускалась, потому что упала одна из предыдущих. Найдите первую красную задачу со статусом `failed`, откройте её и вкладку **Логи / Logs**: это и есть причина; задачи `upstream_failed` ниже по графу лишь её следствие. Если DAG не появился или показал ошибку импорта, смотрите `docker compose logs --tail=100 airflow-dag-processor`.
+
+## Если не получилось
+
+| Что произошло | Вероятная причина | Что сделать |
+|---|---|---|
+| Сообщение `Cannot connect to the Docker daemon` | Docker Desktop не запущен | Откройте Docker Desktop, дождитесь Engine running и повторите команду |
+| Команда `docker` не найдена | Docker не установлен или терминал открыт до установки | Установите Docker Desktop и откройте новый терминал; проверьте `docker --version` |
+| `no configuration file provided` или не находится `docker-compose.yml` | Терминал открыт не в папке проекта | Вернитесь к шагу 3 и проверьте, что в папке есть `docker-compose.yml`, `README.md` и `data` |
+| Ошибка `port is already allocated` для 8080, 8123 или 8501 | Порт уже занят другим приложением | Закройте приложение, которое запускали сами и которое использует этот порт, либо обратитесь к владельцу стенда. Не завершайте незнакомые процессы и не удаляйте тома |
+| Данных нет долго | Идёт первая сборка или расчёт | Проверьте `docker compose ps -a`; посмотрите `docker compose logs --tail=100 airflow-scheduler` и `docker compose logs --tail=100 dashboard`. Не удаляйте тома и не сбрасывайте базу |
+| Не получается войти в Airflow | Неверные данные или изменённые настройки администратора | По умолчанию используйте `airflow` / `airflow`. Переменные `_AIRFLOW_WWW_USER_USERNAME` и `_AIRFLOW_WWW_USER_PASSWORD` применяются при первом создании администратора; их изменение после создания не гарантирует смену пароля в сохранённой базе. Не удаляйте тома и базу |
+
 ## Назначение
 
 Репозиторий содержит аналитический стенд для обработки восьми исходных CSV-файлов о регистрациях, платежах, ставках и справочниках. Целевой контур: загрузка полных снимков в ClickHouse, хранение истории версий в `raw`, расчёт фактов и измерений в `core` через dbt, формирование шести витрин в `mart` и визуализация в Streamlit. Правила обработки данных, состав витрин и условия приёмки описаны в [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Текущая готовность
 
-Работает ежедневная загрузка восьми CSV через DAG `igaming_daily`. В ClickHouse есть восемь таблиц истории `raw.<источник>`, представления актуальных строк `raw.current_<источник>` и журнал `meta.load_log`. На исходном снимке проверены первичная загрузка 12 563 строк и повтор без вставок.
+Работает ежедневная загрузка восьми CSV через DAG `analytics_daily`. В ClickHouse есть восемь таблиц истории `raw.<источник>`, представления актуальных строк `raw.current_<источник>` и журнал `meta.load_log`. На исходном снимке проверены первичная загрузка 12 563 строк и повтор без вставок.
 
 Airflow с `LocalExecutor` использует PostgreSQL для своих метаданных. Задачи запускаются в процессах scheduler и обращаются к Execution API. Только scheduler видит исходные CSV, каталог смонтирован для чтения. Установлены Cosmos и отдельное окружение dbt.
 
-Слои STAGING, CORE и `mart` реализованы в dbt и проверены на основном ClickHouse: в базе `core` созданы десять представлений STAGING (восемь базовых `stg_*`, `stg_fx_rates_daily`, `stg_quality_issues`), девять таблиц CORE (пять измерений `dim_*`, три инкрементальных факта `fct_*` и `fct_player_activity`), а в базе `mart` — шесть витрин MergeTree. Полная ручная сборка `dbt build` проходит с результатом `PASS=188 WARN=0 ERROR=0`: это 25 моделей (10 view, 3 incremental, 12 table) и 163 проверки dbt (129 STAGING/CORE и 34 `mart`), а не 188 тестов. Astronomer Cosmos подключён к единственному DAG `igaming_daily`: scheduler сам создаёт первый плановый запуск, выполняет модели и проверки через `DbtTaskGroup`, сверяет публикацию и фиксирует её в `meta.mart_run_log` и представлении `meta.mart_status`. Повтор без изменений пропускает dbt и подтверждает прежнюю публикацию. Проверки: 58 Python-тестов — 12 RAW, 6 STAGING, 6 CORE, 8 `mart`, 7 оркестрации и 19 дашборда. Streamlit-дашборд реализован отдельным сервисом `dashboard` (Streamlit 1.69.0, Plotly 7.2.0, clickhouse-connect 1.14.0) и читает шесть витрин и `meta.mart_status` под read-only пользователем. Интерфейс содержит разделы «Обзор», «Платежи», «Ставки», «Воронка» и «Удержание D7», сам переходит от ожидания первой публикации к данным и защищён от показа смеси публикаций.
+Слои STAGING, CORE и `mart` реализованы в dbt и проверены на основном ClickHouse: в базе `core` созданы десять представлений STAGING (восемь базовых `stg_*`, `stg_fx_rates_daily`, `stg_quality_issues`), девять таблиц CORE (пять измерений `dim_*`, три инкрементальных факта `fct_*` и `fct_player_activity`), а в базе `mart` — шесть витрин MergeTree. Полная ручная сборка `dbt build` проходит с результатом `PASS=188 WARN=0 ERROR=0`: это 25 моделей (10 view, 3 incremental, 12 table) и 163 проверки dbt (129 STAGING/CORE и 34 `mart`), а не 188 тестов. Astronomer Cosmos подключён к единственному DAG `analytics_daily`: scheduler сам создаёт первый плановый запуск, выполняет модели и проверки через `DbtTaskGroup`, сверяет публикацию и фиксирует её в `meta.mart_run_log` и представлении `meta.mart_status`. Повтор без изменений пропускает dbt и подтверждает прежнюю публикацию. Проверки: 58 Python-тестов — 12 RAW, 6 STAGING, 6 CORE, 8 `mart`, 7 оркестрации и 19 дашборда. Streamlit-дашборд реализован отдельным сервисом `dashboard` (Streamlit 1.69.0, Plotly 7.2.0, clickhouse-connect 1.14.0) и читает шесть витрин и `meta.mart_status` под read-only пользователем. Интерфейс содержит разделы «Обзор», «Платежи», «Ставки», «Воронка» и «Удержание D7», сам переходит от ожидания первой публикации к данным и защищён от показа смеси публикаций.
 
 ## Требования к окружению
 
@@ -46,13 +122,13 @@ Airflow с `LocalExecutor` использует PostgreSQL для своих м�
 |---|---|---|
 | PostgreSQL | `postgres:17.12-bookworm` | Метаданные Airflow, именованный том `/var/lib/postgresql/data` |
 | ClickHouse | `clickhouse/clickhouse-server:26.8.72.6` | Слои `raw`, `core`, `mart`, `meta`, именованный том `/var/lib/clickhouse` |
-| Airflow | `apache/airflow:3.4.1-python3.12` (образ `igaming-analytics/airflow:3.4.1-cosmos-1.16.1`) | Оркестрация: init, API server/UI, scheduler, DAG processor; Python 3.12.16 |
+| Airflow | `apache/airflow:3.4.1-python3.12` (образ `player-analytics/airflow:3.4.1-cosmos-1.16.1`) | Оркестрация: init, API server/UI, scheduler, DAG processor; Python 3.12.16 |
 | Astronomer Cosmos | `1.16.1` | Интеграция dbt с Airflow, импорт `DbtTaskGroup` |
 | dbt-core | `1.12.8` | SQL-трансформации, отдельное окружение `/opt/dbt-venv` |
 | dbt-clickhouse | `1.10.4` | Адаптер ClickHouse для dbt |
 | dbt-adapters | `1.24.6` | Совместимая зависимость dbt-core и dbt-clickhouse |
 | clickhouse-connect | `1.14.0` | Клиент ClickHouse в основном Python Airflow, окружении dbt и дашборде |
-| Streamlit | `1.69.0` | Веб-интерфейс дашборда, отдельный образ `igaming-analytics/dashboard:1.0.0` |
+| Streamlit | `1.69.0` | Веб-интерфейс дашборда, отдельный образ `player-analytics/dashboard:1.0.0` |
 | Plotly | `7.2.0` | Интерактивные графики дашборда |
 
 Cosmos установлен с официальным constraints-файлом Airflow 3.4.1 для Python 3.12; версия Airflow проверяется при сборке образа и не изменяется при установке зависимостей. `dbt` доступен как `/opt/dbt-venv/bin/dbt` и через ссылку `/usr/local/bin/dbt` в контейнерах scheduler и DAG processor. Образ дашборда строится на `python:3.12.16-slim-bookworm`, работает не от root (uid 10001) и содержит только Streamlit, Plotly и clickhouse-connect с закреплёнными версиями.
@@ -66,21 +142,23 @@ docker compose up --build -d
 docker compose ps -a
 docker compose exec -T airflow-scheduler airflow dags list
 docker compose exec -T airflow-scheduler airflow dags list-import-errors
-docker compose exec -T airflow-scheduler airflow dags list-runs igaming_daily -o json
+docker compose exec -T airflow-scheduler airflow dags list-runs analytics_daily -o json
 ```
 
-Название проекта Compose — `igaming-analytics`. Сборка при первом старте занимает несколько минут. `airflow-init` применяет миграции и создаёт локального администратора; `clickhouse-dashboard-init` идемпотентно готовит read-only пользователя дашборда. Ожидаются код выхода `0` у `airflow-init` и `clickhouse-dashboard-init` и `healthy` у PostgreSQL, ClickHouse, API server, scheduler, DAG processor и dashboard. Сервис `dashboard` слушает `0.0.0.0:8501` внутри сети Compose, публикует порт только на `127.0.0.1:8501` и проверяет себя через `/_stcore/health`.
+Название проекта Compose — `player-analytics`. Сборка при первом старте занимает несколько минут. `airflow-init` применяет миграции и создаёт локального администратора; `clickhouse-dashboard-init` идемпотентно готовит read-only пользователя дашборда. Ожидаются код выхода `0` у `airflow-init` и `clickhouse-dashboard-init` и `healthy` у PostgreSQL, ClickHouse, API server, scheduler, DAG processor и dashboard. Сервис `dashboard` слушает `0.0.0.0:8501` внутри сети Compose, публикует порт только на `127.0.0.1:8501` и проверяет себя через `/_stcore/health`.
 
-Airflow автоматически обнаруживает определения DAG в каталоге `airflow/dags`: новый или изменённый файл DAG может быть подхвачен в течение интервала сканирования каталога (по умолчанию до пяти минут). При первом запуске стенда Airflow автоматически обрабатывает доступную историю: scheduler создаёт последнюю плановую обработку без ожидания следующей полуночи. Затем DAG `igaming_daily` запускается ежедневно в 00:00 по Москве. Изменения в `./data/` обрабатываются при очередном плановом или ручном запуске; замена файла сама по себе не запускает DAG. Каждый из восьми CSV представляет полный снимок своего источника. Для внепланового обновления дождитесь завершения записи файлов и запустите DAG командой из следующего абзаца. Загрузка охватывает весь снимок за один проход; затем тот же запуск через Cosmos строит STAGING, CORE и шесть витрин, выполняет проверки и публикует результат в `meta.mart_status` (`state = 'ready'`, `is_readable = 1`). Пока первая публикация не готова, дашборд показывает «Готовим первую загрузку»; после публикации автоматически открывается обзор. Перезапуск контейнеров с сохранённой историей Airflow сам по себе не создаёт новый запуск за уже обработанную дату и не теряет публикацию.
+Обновление ранее установленного стенда: остановите предыдущий стенд из папки прежней версии командой `docker compose stop` (не `down -v`), сохраните тома и выполните чистый запуск из актуальной версии. Проект Compose `player-analytics` создаёт отдельные тома, а Airflow обнаружит DAG `analytics_daily`; автоматический перенос истории прежних запусков и публикаций не выполняется.
+
+Airflow автоматически обнаруживает определения DAG в каталоге `airflow/dags`: новый или изменённый файл DAG может быть подхвачен в течение интервала сканирования каталога (по умолчанию до пяти минут). При первом запуске стенда Airflow автоматически обрабатывает доступную историю: scheduler создаёт последнюю плановую обработку без ожидания следующей полуночи. Затем DAG `analytics_daily` запускается ежедневно в 00:00 по Москве. Изменения в `./data/` обрабатываются при очередном плановом или ручном запуске; замена файла сама по себе не запускает DAG. Каждый из восьми CSV представляет полный снимок своего источника. Для внепланового обновления дождитесь завершения записи файлов и запустите DAG командой из следующего абзаца. Загрузка охватывает весь снимок за один проход; затем тот же запуск через Cosmos строит STAGING, CORE и шесть витрин, выполняет проверки и публикует результат в `meta.mart_status` (`state = 'ready'`, `is_readable = 1`). Пока первая публикация не готова, дашборд показывает «Готовим первую загрузку»; после публикации автоматически открывается обзор. Перезапуск контейнеров с сохранённой историей Airflow сам по себе не создаёт новый запуск за уже обработанную дату и не теряет публикацию.
 
 Для внепланового обновления после изменения CSV или ручного повтора выполните команду из корня проекта и снова проверьте список запусков. Состояние `queued` означает постановку в очередь.
 
 ```bash
-docker compose exec -T airflow-scheduler airflow dags trigger igaming_daily
-docker compose exec -T airflow-scheduler airflow dags list-runs igaming_daily -o json
+docker compose exec -T airflow-scheduler airflow dags trigger analytics_daily
+docker compose exec -T airflow-scheduler airflow dags list-runs analytics_daily -o json
 ```
 
-В [Airflow UI](http://localhost:8080) откройте `igaming_daily`, выберите запуск, затем задачу и вкладку Logs. Файлы доступны в scheduler по шаблону `/opt/airflow/logs/dag_id=igaming_daily/run_id=<run_id>/task_id=<task_id>/attempt=<номер>.log`. В журнале задачи `load_raw` видны версия и вставки, в `verify_raw` — число актуальных строк по источникам.
+В [Airflow UI](http://localhost:8080) откройте `analytics_daily`, выберите запуск, затем задачу и вкладку Logs. Файлы доступны в scheduler по шаблону `/opt/airflow/logs/dag_id=analytics_daily/run_id=<run_id>/task_id=<task_id>/attempt=<номер>.log`. В журнале задачи `load_raw` видны версия и вставки, в `verify_raw` — число актуальных строк по источникам.
 
 ### Сверка в ClickHouse
 
@@ -113,7 +191,7 @@ SQL
 
 ### STAGING в dbt
 
-Проект находится в `dbt/` и использует dbt-core 1.12.8 с адаптером dbt-clickhouse 1.10.4. Исходный код проекта смонтирован в `/opt/airflow/dbt` только для чтения; артефакты компиляции, `target`, логи и кеш направляются в `/tmp/igaming-dbt` внутри контейнера. Параметры подключения берутся из переменных окружения Compose: `CLICKHOUSE_HOST`, `CLICKHOUSE_HTTP_PORT`, `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD`. Базы переопределяются переменными `DBT_RAW_DATABASE` (по умолчанию `raw`) и `DBT_TARGET_SCHEMA` (по умолчанию `core`); в ClickHouse схема dbt соответствует имени базы, поэтому рабочие представления создаются в `core`, а изолированные тесты используют базы `test_*`. При запуске полного стенда оставьте `DBT_RAW_DATABASE=raw` и `DBT_TARGET_SCHEMA=core`: `clickhouse-dashboard-init` и приложение дашборда используют фиксированные базы `raw`, `core`, `mart` и `meta`, а не значения `DBT_*`. Изменённые значения `DBT_*` применяйте только для отдельных изолированных запусков dbt; настройка схемы dbt не переключает источники данных дашборда.
+Проект находится в `dbt/` (имя проекта и профиля — `player_analytics`) и использует dbt-core 1.12.8 с адаптером dbt-clickhouse 1.10.4. Исходный код проекта смонтирован в `/opt/airflow/dbt` только для чтения; артефакты компиляции, `target`, логи и кеш направляются в `/tmp/analytics-dbt` внутри контейнера. Параметры подключения берутся из переменных окружения Compose: `CLICKHOUSE_HOST`, `CLICKHOUSE_HTTP_PORT`, `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD`. Базы переопределяются переменными `DBT_RAW_DATABASE` (по умолчанию `raw`) и `DBT_TARGET_SCHEMA` (по умолчанию `core`); в ClickHouse схема dbt соответствует имени базы, поэтому рабочие представления создаются в `core`, а изолированные тесты используют базы `test_*`. При запуске полного стенда оставьте `DBT_RAW_DATABASE=raw` и `DBT_TARGET_SCHEMA=core`: `clickhouse-dashboard-init` и приложение дашборда используют фиксированные базы `raw`, `core`, `mart` и `meta`, а не значения `DBT_*`. Изменённые значения `DBT_*` применяйте только для отдельных изолированных запусков dbt; настройка схемы dbt не переключает источники данных дашборда.
 
 Запуск из корня проекта:
 
@@ -338,7 +416,7 @@ docker compose exec -T airflow-scheduler dbt build --project-dir /opt/airflow/db
 
 ### Оркестрация Cosmos и публикация в META
 
-[Единственный DAG](airflow/dags/igaming_daily.py) `igaming_daily` сохранён с расписанием `0 0 * * *`, часовым поясом `Europe/Moscow`, `catchup=False`, `max_active_runs=1` и `is_paused_upon_creation=False`. При чистом запуске `docker compose up --build -d` scheduler сам создаёт плановый запуск без ожидания полуночи, ручного включения DAG или ручного запуска dbt. Граф задач:
+[Единственный DAG](airflow/dags/analytics_daily.py) `analytics_daily` сохранён с расписанием `0 0 * * *`, часовым поясом `Europe/Moscow`, `catchup=False`, `max_active_runs=1` и `is_paused_upon_creation=False`. При чистом запуске `docker compose up --build -d` scheduler сам создаёт плановый запуск без ожидания полуночи, ручного включения DAG или ручного запуска dbt. Граф задач:
 
 | Задача | Назначение |
 |---|---|
@@ -353,7 +431,7 @@ docker compose exec -T airflow-scheduler dbt build --project-dir /opt/airflow/db
 | `confirm_reuse` | Подтверждает ранее готовую публикацию событием `confirmed` без нового расчёта |
 | `record_failure` | При ошибке расчёта или проверок записывает `failed` и сам завершает DAG с ошибкой |
 
-Cosmos работает в `ExecutionMode.LOCAL` через существующее окружение `/opt/dbt-venv/bin/dbt` и профиль `/opt/airflow/dbt/profiles.yml`. Проект `/opt/airflow/dbt` остаётся смонтированным только для чтения. Граф моделей строится через `dbt ls` по фактическим `ref()` при импорте DAG; это не требует заранее подготовленного `target/` или manifest и не запускает модели. Выбран `TestBehavior.AFTER_ALL`: одна задача `dbt.dbt_test` выполняет все 163 активные проверки после успешной сборки всех моделей, поэтому проверяется согласованное состояние зависимостей. Непосредственно перед публикацией `validate_and_publish` разбирает `manifest.json` и `run_results.json` конкретного запуска и убеждается, что выполнены все 25 активных моделей и все 163 активные проверки (включая сингулярные) и что у всех статус успеха; расхождение набора или провал любой проверки блокируют публикацию. Для параллельных задач и повторов используются раздельные каталоги артефактов и логов `/tmp/igaming-dbt/<run_id>/<task_id>/try-<номер>/{target,logs}`. Параллелизм ограничен настройками Compose: не более 4 активных задач DAG и 2 потоков dbt на задачу.
+Cosmos работает в `ExecutionMode.LOCAL` через существующее окружение `/opt/dbt-venv/bin/dbt` и профиль `/opt/airflow/dbt/profiles.yml`. Проект `/opt/airflow/dbt` остаётся смонтированным только для чтения. Граф моделей строится через `dbt ls` по фактическим `ref()` при импорте DAG; это не требует заранее подготовленного `target/` или manifest и не запускает модели. Выбран `TestBehavior.AFTER_ALL`: одна задача `dbt.dbt_test` выполняет все 163 активные проверки после успешной сборки всех моделей, поэтому проверяется согласованное состояние зависимостей. Непосредственно перед публикацией `validate_and_publish` разбирает `manifest.json` и `run_results.json` конкретного запуска и убеждается, что выполнены все 25 активных моделей и все 163 активные проверки (включая сингулярные) и что у всех статус успеха; расхождение набора или провал любой проверки блокируют публикацию. Для параллельных задач и повторов используются раздельные каталоги артефактов и логов `/tmp/analytics-dbt/<run_id>/<task_id>/try-<номер>/{target,logs}`. Параллелизм ограничен настройками Compose: не более 4 активных задач DAG и 2 потоков dbt на задачу.
 
 Журнал расчётов хранится в `meta.mart_run_log` (`MergeTree`, порядок по `event_no`). События содержат `run_id`, `attempt_id`, `publication_id`, `batch_version`, `batch_id`, `params_mode` (`default` или `explicit`), `data_through`, `force_recalculate`, состояние (`updating`, `ready`, `failed`, `confirmed`), безопасное описание ошибки и время. Для чтения состояния предназначено одно представление `meta.mart_status`:
 
@@ -377,26 +455,26 @@ FROM meta.mart_status;
 
 ```bash
 # обычный запуск (или подтверждение актуальной публикации)
-docker compose exec -T airflow-scheduler airflow dags trigger igaming_daily
+docker compose exec -T airflow-scheduler airflow dags trigger analytics_daily
 
 # принудительный пересчёт после изменения SQL/правил
-docker compose exec -T airflow-scheduler airflow dags trigger igaming_daily --conf '{"force_recalculate": true}'
+docker compose exec -T airflow-scheduler airflow dags trigger analytics_daily --conf '{"force_recalculate": true}'
 
 # явная граница полноты D7; запуск без conf возвращает штатный режим
-docker compose exec -T airflow-scheduler airflow dags trigger igaming_daily --conf '{"data_through": "2025-12-06"}'
+docker compose exec -T airflow-scheduler airflow dags trigger analytics_daily --conf '{"data_through": "2025-12-06"}'
 ```
 
 Перед записью `ready` проверяются: последняя готовая пара `batch_version`/`batch_id` в `meta.load_log` всё ещё равна паре из `verify_raw` (если за время расчёта появился другой готовый пакет, попытка отклоняется и закрывается), артефакты текущего запуска покрывают все активные модели и проверки, в `mart` находятся ровно шесть ожидаемых таблиц `MergeTree` с контрактными колонками и типами. Проверки dbt переиспользуют сверку фактов и витрин по месяцам, воронку, D7 и уникальность ключей. `record_failure` и `validate_and_publish` при ошибке фиксируют `failed` и завершают DAG ошибкой; ветка `confirm_reuse` при сбое также закрывает доступ. Повтор после сбоя с теми же файлами заново проверяет RAW, видит незавершённую/сбойную попытку, запускает Cosmos и подтверждает исправленную версию. Повторная запись `ready` или `failed` в рамках того же `run_id` идемпотентна и не создаёт вторую публикацию.
 
 Витрины заменяются последовательно, общей транзакции на шесть таблиц нет; разрешение на чтение определяется только `meta.mart_status`. Дашборд читает `meta.mart_status` до и после получения всех шести витрин и показывает данные только если оба раза чтение разрешено и `publication_id` совпал; иначе буфер отбрасывается и показывается состояние `updating`/`failed`/`not_published`/ошибки (подробнее — в разделе «Дашборд Streamlit»).
 
-Действия при сбое: проверьте `error` в `meta.mart_status`, состояния задач через `airflow tasks states-for-dag-run igaming_daily <run_id> -o json` и логи упавшей задачи; устраните причину во входных файлах, dbt-моделях/тестах или окружении. Не редактируйте журнал `meta.mart_run_log`, `meta.mart_status` и витрины вручную. Повторите `airflow dags trigger igaming_daily` с теми же файлами — незавершённая/сбойная попытка заставит выполнить расчёт заново, а RAW не получит лишних вставок. Если менялись SQL или правила и CSV те же, используйте `--conf '{"force_recalculate": true}'`; после успеха появится новый `publication_id` и `state = 'ready'`, `is_readable = 1`.
+Действия при сбое: проверьте `error` в `meta.mart_status`, состояния задач через `airflow tasks states-for-dag-run analytics_daily <run_id> -o json` и логи упавшей задачи; устраните причину во входных файлах, dbt-моделях/тестах или окружении. Не редактируйте журнал `meta.mart_run_log`, `meta.mart_status` и витрины вручную. Повторите `airflow dags trigger analytics_daily` с теми же файлами — незавершённая/сбойная попытка заставит выполнить расчёт заново, а RAW не получит лишних вставок. Если менялись SQL или правила и CSV те же, используйте `--conf '{"force_recalculate": true}'`; после успеха появится новый `publication_id` и `state = 'ready'`, `is_readable = 1`.
 
 Ограничения единственного писателя: одновременно допускается один запуск DAG (`max_active_runs=1`) и один писатель в рабочие схемы. Ручной параллельный `dbt build` или загрузчик в рабочие базы во время работы DAG не допускается; изолированные тесты используют только базы `test_<uuid>_*` и временные каталоги артефактов. Сбой после записи RAW не требует повторной вставки: следующий запуск получает `checked` и завершает расчёт.
 
 ### Дашборд Streamlit
 
-Сервис `dashboard` собирается из каталога `dashboard/` в компактный образ `igaming-analytics/dashboard:1.0.0` на `python:3.12.16-slim-bookworm` с закреплёнными версиями Streamlit 1.69.0, Plotly 7.2.0 и clickhouse-connect 1.14.0. Процесс работает не от root, слушает `0.0.0.0:8501` внутри сети Compose; наружу опубликован только `127.0.0.1:8501`. Healthcheck обращается к `http://127.0.0.1:8501/_stcore/health`. Приложение не загружает внешние CDN, шрифты и аналитику; браузерные инструменты в образ не входят. Параметры подключения берутся из окружения (`CLICKHOUSE_HOST`, `CLICKHOUSE_HTTP_PORT`, `DASHBOARD_CLICKHOUSE_USER`, `DASHBOARD_CLICKHOUSE_PASSWORD`, таймауты); значения по умолчанию и пример переопределения — в `.env.example`.
+Сервис `dashboard` собирается из каталога `dashboard/` в компактный образ `player-analytics/dashboard:1.0.0` на `python:3.12.16-slim-bookworm` с закреплёнными версиями Streamlit 1.69.0, Plotly 7.2.0 и clickhouse-connect 1.14.0. Процесс работает не от root, слушает `0.0.0.0:8501` внутри сети Compose; наружу опубликован только `127.0.0.1:8501`. Healthcheck обращается к `http://127.0.0.1:8501/_stcore/health`. Приложение не загружает внешние CDN, шрифты и аналитику; браузерные инструменты в образ не входят. Параметры подключения берутся из окружения (`CLICKHOUSE_HOST`, `CLICKHOUSE_HTTP_PORT`, `DASHBOARD_CLICKHOUSE_USER`, `DASHBOARD_CLICKHOUSE_PASSWORD`, таймауты); значения по умолчанию и пример переопределения — в `.env.example`.
 
 **Доступ к данным.** Одноразовый сервис `clickhouse-dashboard-init` запускает [clickhouse/bootstrap_dashboard.py](clickhouse/bootstrap_dashboard.py) после готовности ClickHouse. Скрипт идемпотентно вызывает `MartStore.prepare()` (создаёт и проверяет `meta.mart_run_log` и `meta.mart_status`, включая `SQL SECURITY DEFINER` для представления), создаёт или обновляет read-only пользователя `dashboard_reader` (имя меняется через `DASHBOARD_CLICKHOUSE_USER`) и выдаёт `SELECT` ровно на шесть таблиц `mart` и `meta.mart_status`. Пользователю не нужны права на `raw`, `core`, запись или `meta.mart_run_log`; представление выполняется с правами владельца. Это работает и на новом, и на существующем томе ClickHouse. Пароль в репозитории не хранится: локальное значение по умолчанию задаётся в Compose и `.env.example` и может быть переопределено через `.env`.
 
@@ -420,7 +498,7 @@ docker compose exec -T airflow-scheduler airflow dags trigger igaming_daily --co
 
 **NULL, нули и форматирование.** В расчётах сохраняется `Decimal`; для Plotly числа преобразуются только перед отрисовкой. При нулевом знаменателе выводится «—» с пояснением; при положительном знаменателе и нулевом числителе сохраняется 0,00 %. Для незрелой когорты возвраты и доля неизвестны и показываются как «—», а не как ноль. Если `data_through` в статусе равен NULL (штатный режим), граница наблюдения D7 берётся из витрины; дата подтверждения публикации не используется как последняя дата операций. Числа выводятся с пробелами между разрядами и запятой в десятичной части, суммы — в USD, проценты — с двумя знаками, даты — в формате ДД.ММ.ГГГГ; сортировка дат учитывает год, границы интервалов включительны.
 
-**Состояния экрана и ошибки.** «Готовим первую загрузку» — представление ещё не создано или `state='not_published'`; «Обновляем показатели» — `updating`; «Проверка данных не пройдена» — `failed` с безопасной подсказкой проверить запуск `igaming_daily` в Airflow; «Не удалось получить данные» — таймаут, недоступная БД или некорректный статус, с кнопкой «Повторить запрос» и автоматической проверкой. Фильтр, не давший строк, показывает «За выбранный период данных нет» и кнопку сброса; это не ошибка публикации. Неверный диапазон (начало позже конца) сопровождается предупреждением и сбросом. Реквизиты подключения, SQL, стеки исключений и служебные ошибки в интерфейс не выводятся. Если публикация упала или данные не читаются, проверьте `meta.mart_status` и запуск `igaming_daily` в Airflow, логи задач и здоровье сервисов; после устранения причины публикация или её чтение восстановятся без ручного вмешательства в витрины.
+**Состояния экрана и ошибки.** «Готовим первую загрузку» — представление ещё не создано или `state='not_published'`; «Обновляем показатели» — `updating`; «Проверка данных не пройдена» — `failed` с безопасной подсказкой проверить запуск `analytics_daily` в Airflow и выполнить успешный повторный запуск DAG; «Не удалось получить данные» — таймаут, недоступная БД или некорректный статус, с кнопкой «Повторить запрос» и автоматической проверкой. Фильтр, не давший строк, показывает «За выбранный период данных нет» и кнопку сброса; это не ошибка публикации. Неверный диапазон (начало позже конца) сопровождается предупреждением и сбросом. Реквизиты подключения, SQL, стеки исключений и служебные ошибки в интерфейс не выводятся. Если публикация упала или данные не читаются, проверьте `meta.mart_status` и запуск `analytics_daily` в Airflow, логи задач и здоровье сервисов; после устранения причины публикация или её чтение восстановятся без ручного вмешательства в витрины.
 
 **Проверка дашборда.** Автоматические тесты расчётов, фильтров, форматирования, SQL-контракта и согласованного чтения находятся в [tests/test_dashboard.py](tests/test_dashboard.py) (состав и количество — в разделе «Текущая готовность»); они запускаются командой из раздела «Интеграционные тесты». Для переходов состояний используются управляемые fake-клиенты: `ready A → updating`, `ready A → failed`, `ready A → ready B`, ошибка чтения одной витрины и восстановление, исчезновение представления, некорректный статус, исчерпание попыток и отсутствие кэша.
 
@@ -468,10 +546,9 @@ docker compose exec -T dashboard python - < tests/test_dashboard.py
 ## Локальный доступ
 
 - **Дашборд** доступен на `http://localhost:8501` (порт опубликован только на `127.0.0.1:8501`). Read-only пользователь и права готовятся сервисом `clickhouse-dashboard-init`.
-- **Airflow UI** доступен на `http://localhost:8080`. Параметры администратора для `FabAuthManager` задают `_AIRFLOW_WWW_USER_USERNAME` и `_AIRFLOW_WWW_USER_PASSWORD`.
-- **ClickHouse HTTP** доступен на `http://127.0.0.1:8123`. Параметры клиента задают `CLICKHOUSE_USER` и `CLICKHOUSE_PASSWORD`. Локальные значения по умолчанию для обоих сервисов приведены в `.env.example`.
+- **Airflow UI** доступен на `http://localhost:8080` (порт опубликован только на `127.0.0.1:8080`). Параметры администратора для `FabAuthManager` задают `_AIRFLOW_WWW_USER_USERNAME` и `_AIRFLOW_WWW_USER_PASSWORD`. Значения по умолчанию для первой локальной установки — `airflow` и `airflow`; пример переменных приведён в `.env.example`. Изменение этих переменных после создания администратора не гарантирует смену пароля в сохранённой базе.
+- **ClickHouse HTTP** доступен на `http://127.0.0.1:8123` (порт опубликован только на `127.0.0.1:8123`). Параметры клиента задают `CLICKHOUSE_USER` и `CLICKHOUSE_PASSWORD`. Локальные значения по умолчанию приведены в `.env.example`.
 - **PostgreSQL:** порт `5432` не опубликован на хосте и доступен только внутри сети Compose.
-- Сервис triggerer не запускается: в локальном контуре используется `LocalExecutor` без отложенных задач. Поэтому в ответе `/api/v2/monitor/health` компонент `triggerer` имеет статус `unhealthy`, а `metadatabase`, `scheduler` и `dag_processor` — `healthy`.
 
 ## Диагностика
 
@@ -519,11 +596,11 @@ docker compose down
 | Путь | Назначение |
 |---|---|
 | `data/` | Восемь исходных CSV-файлов; монтируется только для чтения в scheduler по пути `/opt/airflow/data` |
-| `airflow/` | `Dockerfile` образа Airflow, списки зависимостей Airflow и отдельного окружения dbt, `.dockerignore`, [DAG](airflow/dags/igaming_daily.py), загрузчик `dags/igaming_raw/` и модуль журнала публикаций `dags/igaming_mart/` |
+| `airflow/` | `Dockerfile` образа Airflow, списки зависимостей Airflow и отдельного окружения dbt, `.dockerignore`, [DAG](airflow/dags/analytics_daily.py), загрузчик `dags/analytics_raw/` и модуль журнала публикаций `dags/analytics_mart/` |
 | `clickhouse/init/` | Идемпотентный SQL для создания баз `raw`, `core`, `mart`, `meta`; монтируется в `/docker-entrypoint-initdb.d` только для чтения |
 | `clickhouse/bootstrap_dashboard.py` | Идемпотентная подготовка представления статуса и read-only пользователя дашборда с минимальными грантами; запускается одноразовым сервисом `clickhouse-dashboard-init` |
-| `dbt/` | dbt-проект STAGING, CORE и `mart`: `dbt_project.yml`, `profiles.yml`, `models/sources.yml`, модели и документация `models/staging/`, `models/core/` и `models/marts/`, макросы `macros/`, сингулярные тесты `tests/`; монтируется только для чтения в `/opt/airflow/dbt`; артефакты пишутся в `/tmp/igaming-dbt` |
-| `dashboard/` | Streamlit-приложение: `app.py`, пакет `igaming_dashboard/` (конфигурация, согласованное чтение, расчёты, форматирование, графики), `.streamlit/config.toml`, `Dockerfile` и `requirements.txt` |
+| `dbt/` | dbt-проект STAGING, CORE и `mart`: `dbt_project.yml`, `profiles.yml`, `models/sources.yml`, модели и документация `models/staging/`, `models/core/` и `models/marts/`, макросы `macros/`, сингулярные тесты `tests/`; монтируется только для чтения в `/opt/airflow/dbt`; артефакты пишутся в `/tmp/analytics-dbt` |
+| `dashboard/` | Streamlit-приложение: `app.py`, пакет `analytics_dashboard/` (конфигурация, согласованное чтение, расчёты, форматирование, графики), `.streamlit/config.toml`, `Dockerfile` и `requirements.txt` |
 | `tests/` | Интеграционные проверки загрузки RAW (`test_raw.py`), STAGING (`test_staging.py`), CORE (`test_core.py`), витрин (`test_marts.py`), оркестрации публикации (`test_orchestration.py`) и тесты дашборда (`test_dashboard.py`) |
 | `docs/` | Снимки пяти разделов дашборда в `docs/images/`; ER-диаграмма Mermaid приведена в разделе «Логические связи CORE» файла [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `docker-compose.yml` | Описание сервисов (включая `clickhouse-dashboard-init` и `dashboard`), сетей, портов, healthcheck и именованных томов |
@@ -549,7 +626,7 @@ docker compose down
 
 ## Схема данных
 
-Реализованный поток: `data/*.csv` → `raw` (история версий) и `meta` (журнал загрузок и публикаций) → `core.stg_*` (dbt view) → `core.dim_*` и `core.fct_*` (таблицы CORE) → `mart` (шесть витрин dbt `table` на `MergeTree`) с разрешением чтения через `meta.mart_status`. Всем потоком управляет один DAG `igaming_daily` через Cosmos. `dashboard` на Streamlit + Plotly читает шесть витрин и статус через read-only пользователя и согласованный слой по `publication_id`.
+Реализованный поток: `data/*.csv` → `raw` (история версий) и `meta` (журнал загрузок и публикаций) → `core.stg_*` (dbt view) → `core.dim_*` и `core.fct_*` (таблицы CORE) → `mart` (шесть витрин dbt `table` на `MergeTree`) с разрешением чтения через `meta.mart_status`. Всем потоком управляет один DAG `analytics_daily` через Cosmos. `dashboard` на Streamlit + Plotly читает шесть витрин и статус через read-only пользователя и согласованный слой по `publication_id`.
 
 | Витрина `mart` | Уникальный ключ | Показатели |
 |---|---|---|

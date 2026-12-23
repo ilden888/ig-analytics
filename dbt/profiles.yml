@@ -1,4 +1,4 @@
-igaming:
+player_analytics:
   target: dev
   outputs:
     dev:

@@ -1,13 +1,13 @@
-name: igaming-analytics
+name: player-analytics
 
 x-dashboard-common: &dashboard-common
-  image: igaming-analytics/dashboard:1.0.0
+  image: player-analytics/dashboard:1.0.0
   build:
     context: ./dashboard
     dockerfile: Dockerfile
 
 x-airflow-common: &airflow-common
-  image: igaming-analytics/airflow:3.4.1-cosmos-1.16.1
+  image: player-analytics/airflow:3.4.1-cosmos-1.16.1
   build:
     context: ./airflow
     dockerfile: Dockerfile
@@ -23,7 +23,7 @@ x-airflow-common: &airflow-common
     AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: "4"
     AIRFLOW__CORE__MAX_ACTIVE_RUNS_PER_DAG: "2"
     AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
-    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:-aWdhbWluZy1sb2NhbC1mZXJuZXQta2V5LTAwMDAwMSE=}
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:-cGxheWVyLWFuYWx5dGljcy1mZXJuZXQta2V5LTAwMDE=}
     AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg://airflow:${POSTGRES_PASSWORD:-airflow_local}@postgres:5432/airflow
     AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:-local-dev-jwt-secret-change-me}
     AIRFLOW__API_AUTH__JWT_ISSUER: ${AIRFLOW_JWT_ISSUER:-airflow}
@@ -37,8 +37,8 @@ x-airflow-common: &airflow-common
     CLICKHOUSE_USER: ${CLICKHOUSE_USER:-airflow}
     CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse_local}
     DBT_PROFILES_DIR: /opt/airflow/dbt
-    DBT_TARGET_PATH: /tmp/igaming-dbt/target
-    DBT_LOG_PATH: /tmp/igaming-dbt/logs
+    DBT_TARGET_PATH: /tmp/analytics-dbt/target
+    DBT_LOG_PATH: /tmp/analytics-dbt/logs
     DBT_RAW_DATABASE: ${DBT_RAW_DATABASE:-raw}
     DBT_TARGET_SCHEMA: ${DBT_TARGET_SCHEMA:-core}
   volumes:
@@ -99,7 +99,7 @@ services:
       DASHBOARD_CLICKHOUSE_PASSWORD: ${DASHBOARD_CLICKHOUSE_PASSWORD:-dashboard_local}
     volumes:
       - ./clickhouse/bootstrap_dashboard.py:/bootstrap/bootstrap_dashboard.py:ro
-      - ./airflow/dags/igaming_mart/publication.py:/bootstrap/publication.py:ro
+      - ./airflow/dags/analytics_mart/publication.py:/bootstrap/publication.py:ro
     command: ["python", "/bootstrap/bootstrap_dashboard.py"]
     depends_on:
       clickhouse:

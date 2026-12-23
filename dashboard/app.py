@@ -1,4 +1,4 @@
-"""Streamlit-дашборд iGaming: обзор, платежи, ставки, воронка и удержание D7."""
+"""Streamlit-дашборд аналитики игроков: обзор, платежи, ставки, воронка и удержание D7."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Any
 
 import streamlit as st
 
-from igaming_dashboard.charts import (
+from analytics_dashboard.charts import (
     PLOT_CONFIG,
     bets_comparison_figure,
     bets_monthly_figure,
@@ -20,9 +20,9 @@ from igaming_dashboard.charts import (
     retention_monthly_detail_figure,
     retention_overview_figure,
 )
-from igaming_dashboard.config import ClickHouseConfig
-from igaming_dashboard.data_access import ClickHouseReader, load_consistent_snapshot
-from igaming_dashboard.formatting import (
+from analytics_dashboard.config import ClickHouseConfig
+from analytics_dashboard.data_access import ClickHouseReader, load_consistent_snapshot
+from analytics_dashboard.formatting import (
     bets_label,
     cohorts_label,
     format_avg,
@@ -40,7 +40,7 @@ from igaming_dashboard.formatting import (
     players_label,
     plural_ru,
 )
-from igaming_dashboard.metrics import (
+from analytics_dashboard.metrics import (
     CUT_COUNTRY,
     CUT_PROVIDER,
     PaymentMonthSummary,
@@ -71,7 +71,7 @@ from igaming_dashboard.metrics import (
     summarize_payments,
     summarize_retention,
 )
-from igaming_dashboard.models import (
+from analytics_dashboard.models import (
     DataContractError,
     LoadOutcome,
     MartData,
@@ -230,7 +230,7 @@ def _render_topbar(kind: str) -> None:
         <div class="ig-topbar">
           <div class="ig-brand">
             <span class="ig-brand-bars"><span></span><span></span><span></span></span>
-            <span>iGaming</span>
+            <span>Аналитика игроков</span>
           </div>
           <div class="ig-top-status">
             <span class="ig-status-dot {status_class}"></span>
@@ -367,7 +367,7 @@ def _render_state_screen(outcome: LoadOutcome) -> None:
     if kind == "waiting":
         title = "Готовим первую загрузку"
         text = (
-            "Данные появятся автоматически после завершения первого запуска igaming_daily: "
+            "Данные появятся автоматически после завершения первого запуска analytics_daily: "
             "загрузки RAW, расчёта витрин и проверки публикации."
         )
         kicker = "Ожидание публикации"
@@ -382,7 +382,8 @@ def _render_state_screen(outcome: LoadOutcome) -> None:
         title = "Проверка данных не пройдена"
         text = (
             "Последняя попытка расчёта или проверки завершилась ошибкой, поэтому показатели закрыты. "
-            "Проверьте запуск igaming_daily в Airflow; после устранения причины публикация обновится автоматически."
+            "Проверьте запуск analytics_daily в Airflow и устраните причину; для открытия показателей "
+            "нужен успешный повторный запуск DAG."
         )
         kicker = "Публикация не подтверждена"
     else:
@@ -1223,7 +1224,7 @@ def _render_dashboard_fragment() -> None:
 
 
 st.set_page_config(
-    page_title="iGaming · Аналитический дашборд",
+    page_title="Аналитика игроков · Аналитический дашборд",
     layout="wide",
     initial_sidebar_state="collapsed",
 )

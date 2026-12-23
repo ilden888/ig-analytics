@@ -9,9 +9,9 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
-from igaming_raw.loader import load
-from igaming_raw.snapshot import SOURCES, SnapshotError, read_files
-from igaming_raw.storage import Store, connect
+from analytics_raw.loader import load
+from analytics_raw.snapshot import SOURCES, SnapshotError, read_files
+from analytics_raw.storage import Store, connect
 
 
 DATA = Path("/opt/airflow/data")

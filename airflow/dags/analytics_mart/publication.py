@@ -15,13 +15,13 @@ from typing import Any
 log = logging.getLogger(__name__)
 
 IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-ARTIFACT_ROOT = "/tmp/igaming-dbt"
+ARTIFACT_ROOT = "/tmp/analytics-dbt"
 ARTIFACT_TARGET_TEMPLATE = (
-    "/tmp/igaming-dbt/{{ run_id | replace('/', '_') }}/"
+    "/tmp/analytics-dbt/{{ run_id | replace('/', '_') }}/"
     "{{ ti.task_id | replace('.', '_') }}/try-{{ ti.try_number }}/target"
 )
 ARTIFACT_LOG_TEMPLATE = (
-    "/tmp/igaming-dbt/{{ run_id | replace('/', '_') }}/"
+    "/tmp/analytics-dbt/{{ run_id | replace('/', '_') }}/"
     "{{ ti.task_id | replace('.', '_') }}/try-{{ ti.try_number }}/logs"
 )
 EXPECTED_STATES = {"updating", "ready", "failed", "confirmed"}
@@ -241,8 +241,8 @@ def attempt_identity(run_id: str) -> dict[str, str]:
     if not run_id:
         raise PublicationError("Не передан run_id DAG")
     return {
-        "attempt_id": str(uuid.uuid5(uuid.NAMESPACE_URL, f"igaming_daily:attempt:{run_id}")),
-        "publication_id": str(uuid.uuid5(uuid.NAMESPACE_URL, f"igaming_daily:publication:{run_id}")),
+        "attempt_id": str(uuid.uuid5(uuid.NAMESPACE_URL, f"analytics_daily:attempt:{run_id}")),
+        "publication_id": str(uuid.uuid5(uuid.NAMESPACE_URL, f"analytics_daily:publication:{run_id}")),
     }
 
 

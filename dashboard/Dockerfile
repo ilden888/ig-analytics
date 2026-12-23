@@ -19,7 +19,7 @@ RUN set -eux; \
 
 COPY --chown=dashboard:dashboard .streamlit/config.toml /app/.streamlit/config.toml
 COPY --chown=dashboard:dashboard app.py /app/app.py
-COPY --chown=dashboard:dashboard igaming_dashboard /app/igaming_dashboard
+COPY --chown=dashboard:dashboard analytics_dashboard /app/analytics_dashboard
 
 USER dashboard
 EXPOSE 8501

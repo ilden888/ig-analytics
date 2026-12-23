@@ -5,9 +5,9 @@ import unittest
 from datetime import date
 from decimal import Decimal
 
-from igaming_dashboard import charts, data_access, formatting, metrics, models
-from igaming_dashboard.config import ClickHouseConfig
-from igaming_dashboard.models import (
+from analytics_dashboard import charts, data_access, formatting, metrics, models
+from analytics_dashboard.config import ClickHouseConfig
+from analytics_dashboard.models import (
     BetCountryRow,
     BetProviderRow,
     ConversionRow,

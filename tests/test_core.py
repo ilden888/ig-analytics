@@ -12,8 +12,8 @@ from uuid import uuid4
 
 import clickhouse_connect
 
-from igaming_raw.loader import load
-from igaming_raw.storage import Store
+from analytics_raw.loader import load
+from analytics_raw.storage import Store
 
 
 DATA = Path("/opt/airflow/data")

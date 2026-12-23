@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
-project="igaming-demo-$(basename "$work" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9')"
+project="player-analytics-demo-$(basename "$work" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9')"
 compose=(docker compose --env-file /dev/null -p "$project" -f "$work/docker-compose.yml" -f "$work/ports.yml")
 cleanup() {
   "${compose[@]}" down -v --timeout 15 >&2 || return
@@ -72,7 +72,7 @@ for step in 0 1 2 3 4; do
   esac
   if [[ $step == 0 ]]; then
     for _ in {1..120}; do
-      run=$(pg "SELECT run_id FROM dag_run WHERE dag_id='igaming_daily' AND run_type='scheduled' ORDER BY id LIMIT 1")
+      run=$(pg "SELECT run_id FROM dag_run WHERE dag_id='analytics_daily' AND run_type='scheduled' ORDER BY id LIMIT 1")
       [[ -z "$run" ]] || break
       sleep 2
     done
@@ -80,11 +80,11 @@ for step in 0 1 2 3 4; do
   else
     [[ $day == repeat ]] || snapshot "$day"
     run="manual__demo_$step"
-    "${compose[@]}" exec -T airflow-scheduler airflow dags trigger igaming_daily --run-id "$run" >&2
+    "${compose[@]}" exec -T airflow-scheduler airflow dags trigger analytics_daily --run-id "$run" >&2
   fi
   [[ $run =~ ^[A-Za-z0-9_.:+-]+$ ]]
   for _ in {1..150}; do
-    state=$(pg "SELECT state FROM dag_run WHERE dag_id='igaming_daily' AND run_id='$run'")
+    state=$(pg "SELECT state FROM dag_run WHERE dag_id='analytics_daily' AND run_id='$run'")
     [[ $state != failed ]] || { echo "Failed: $run" >&2; exit 1; }
     [[ $state != success ]] || break
     sleep 2
@@ -100,7 +100,7 @@ for step in 0 1 2 3 4; do
   [[ $added == "$expected" && $actual_events == "$events" && $actual_cohort == "$cohort" && $actual_marts == "$marts" && $ready == "$publication" ]]
   if [[ $day == repeat ]]; then
     [[ $status == confirmed && $publication == "$previous" ]]
-    [[ $(pg "SELECT count(*) FROM task_instance WHERE dag_id='igaming_daily' AND run_id='$run' AND task_id LIKE 'dbt.%' AND state='success'") == 0 ]]
+    [[ $(pg "SELECT count(*) FROM task_instance WHERE dag_id='analytics_daily' AND run_id='$run' AND task_id LIKE 'dbt.%' AND state='success'") == 0 ]]
   else
     [[ $status == ready && $publication != "$previous" ]]
   fi

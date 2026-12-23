@@ -11,7 +11,7 @@ from uuid import uuid4
 
 import clickhouse_connect
 
-from igaming_mart.publication import (
+from analytics_mart.publication import (
     MartStore,
     PipelineConfig,
     PublicationError,
@@ -27,8 +27,8 @@ from igaming_mart.publication import (
     validate_data_through,
     verify_dbt_artifacts,
 )
-from igaming_raw.loader import load
-from igaming_raw.storage import Store
+from analytics_raw.loader import load
+from analytics_raw.storage import Store
 
 
 DATA = Path("/opt/airflow/data")

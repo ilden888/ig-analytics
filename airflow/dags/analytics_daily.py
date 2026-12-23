@@ -12,7 +12,7 @@ from cosmos.constants import ExecutionMode, InvocationMode, LoadMode, TestBehavi
 
 
 @dag(
-    dag_id="igaming_daily",
+    dag_id="analytics_daily",
     schedule="0 0 * * *",
     start_date=pendulum.datetime(2025, 1, 1, tz="Europe/Moscow"),
     catchup=False,
@@ -32,11 +32,11 @@ from cosmos.constants import ExecutionMode, InvocationMode, LoadMode, TestBehavi
     },
     default_args={"retries": 1, "retry_delay": timedelta(seconds=30)},
 )
-def igaming_daily():
+def analytics_daily():
     @task
     def prepare_schema():
-        from igaming_mart.publication import MartStore, PipelineConfig, PublicationError
-        from igaming_raw.storage import Store, connect
+        from analytics_mart.publication import MartStore, PipelineConfig, PublicationError
+        from analytics_raw.storage import Store, connect
 
         try:
             with connect() as client:
@@ -49,9 +49,9 @@ def igaming_daily():
     def load_raw() -> int:
         from pathlib import Path
 
-        from igaming_raw.loader import load
-        from igaming_raw.snapshot import SnapshotError
-        from igaming_raw.storage import Store, connect
+        from analytics_raw.loader import load
+        from analytics_raw.snapshot import SnapshotError
+        from analytics_raw.storage import Store, connect
 
         try:
             with connect() as client:
@@ -61,8 +61,8 @@ def igaming_daily():
 
     @task
     def verify_raw(batch_version: int) -> dict:
-        from igaming_mart.publication import PublicationError
-        from igaming_raw.storage import Store, connect
+        from analytics_mart.publication import PublicationError
+        from analytics_raw.storage import Store, connect
 
         with connect() as client:
             store = Store(client)
@@ -84,7 +84,7 @@ def igaming_daily():
 
     @task
     def resolve_params() -> dict:
-        from igaming_mart.publication import extract_dag_params
+        from analytics_mart.publication import extract_dag_params
 
         try:
             params = extract_dag_params(get_current_context())
@@ -100,13 +100,13 @@ def igaming_daily():
 
     @task.branch()
     def decide_publication(batch_info: dict, calc_params: dict) -> str:
-        from igaming_mart.publication import (
+        from analytics_mart.publication import (
             MartStore,
             PipelineConfig,
             PublicationError,
             evaluate_reuse,
         )
-        from igaming_raw.storage import connect
+        from analytics_raw.storage import connect
 
         try:
             with connect() as client:
@@ -123,13 +123,13 @@ def igaming_daily():
 
     @task
     def begin_calculation(batch_info: dict, calc_params: dict) -> dict:
-        from igaming_mart.publication import (
+        from analytics_mart.publication import (
             MartStore,
             PipelineConfig,
             PublicationError,
             start_calculation,
         )
-        from igaming_raw.storage import connect
+        from analytics_raw.storage import connect
 
         context = get_current_context()
         try:
@@ -156,7 +156,7 @@ def igaming_daily():
         install_dbt_deps=False,
     )
     profile_config = ProfileConfig(
-        profile_name="igaming",
+        profile_name="player_analytics",
         target_name="dev",
         profiles_yml_filepath="/opt/airflow/dbt/profiles.yml",
     )
@@ -176,11 +176,11 @@ def igaming_daily():
     operator_args = {
         "env": {
             "DBT_TARGET_PATH": (
-                "/tmp/igaming-dbt/{{ run_id | replace('/', '_') }}/"
+                "/tmp/analytics-dbt/{{ run_id | replace('/', '_') }}/"
                 "{{ ti.task_id | replace('.', '_') }}/try-{{ ti.try_number }}/target"
             ),
             "DBT_LOG_PATH": (
-                "/tmp/igaming-dbt/{{ run_id | replace('/', '_') }}/"
+                "/tmp/analytics-dbt/{{ run_id | replace('/', '_') }}/"
                 "{{ ti.task_id | replace('.', '_') }}/try-{{ ti.try_number }}/logs"
             ),
         },
@@ -198,13 +198,13 @@ def igaming_daily():
 
     @task
     def confirm_reuse(batch_info: dict, calc_params: dict) -> dict:
-        from igaming_mart.publication import (
+        from analytics_mart.publication import (
             MartStore,
             PipelineConfig,
             PublicationError,
             confirm_reuse as confirm_publication_reuse,
         )
-        from igaming_raw.storage import connect
+        from analytics_raw.storage import connect
 
         context = get_current_context()
         try:
@@ -227,14 +227,14 @@ def igaming_daily():
 
     @task
     def validate_and_publish(batch_info: dict, calc_params: dict) -> dict:
-        from igaming_mart.publication import (
+        from analytics_mart.publication import (
             ARTIFACT_ROOT,
             MartStore,
             PipelineConfig,
             PublicationError,
             validate_and_publish as validate_publication,
         )
-        from igaming_raw.storage import connect
+        from analytics_raw.storage import connect
 
         context = get_current_context()
         try:
@@ -262,12 +262,12 @@ def igaming_daily():
 
     @task(trigger_rule=TriggerRule.ONE_FAILED, retries=0)
     def record_failure(batch_info: dict, calc_params: dict) -> None:
-        from igaming_mart.publication import (
+        from analytics_mart.publication import (
             MartStore,
             PipelineConfig,
             record_calculation_failure,
         )
-        from igaming_raw.storage import connect
+        from analytics_raw.storage import connect
 
         context = get_current_context()
         run_id = context["run_id"]
@@ -321,4 +321,4 @@ def igaming_daily():
     publish >> failure
 
 
-igaming_daily()
+analytics_daily()
